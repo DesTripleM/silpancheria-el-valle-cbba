@@ -107,7 +107,14 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
           : _decodificarObjeto(textoRecomendacion);
       final recomendacion = datosRecomendacion == null
           ? null
-          : _crearRecomendacionGemini(datosRecomendacion);
+          : _crearRecomendacionGemini(
+              datosRecomendacion,
+              insumos: insumos,
+              menu: menu,
+              pedidos: pedidos,
+              mermas: mermas,
+              historialPrecios: historialPrecios,
+            );
 
       if (recomendacion == null) {
         _registrarFallo(
@@ -311,7 +318,54 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     return null;
   }
 
-  RecomendacionIa? _crearRecomendacionGemini(Map<String, dynamic> datos) {
+  RecomendacionIa _crearRecomendacion({
+    required String titulo,
+    required String analisisImpacto,
+    required String planComprasSugerido,
+    required String ajustePreciosSugerido,
+    required String comparacionReglaTradicional,
+    required String origen,
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) {
+    final indicadores = _calcularIndicadores(
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
+    );
+    return RecomendacionIa(
+      titulo: titulo,
+      analisisImpacto: analisisImpacto,
+      planComprasSugerido: planComprasSugerido,
+      ajustePreciosSugerido: ajustePreciosSugerido,
+      comparacionReglaTradicional: comparacionReglaTradicional,
+      origen: origen,
+      aprobadaPorAdmin: false,
+      ventasTotalesBs: indicadores.ventasTotalesBs,
+      gananciasNetasBs: indicadores.gananciasNetasBs,
+      perdidasMermasBs: indicadores.perdidasMermasBs,
+      diaTope: indicadores.diaTope,
+      productoMejorVendido: indicadores.productoMejorVendido,
+      productoMenosVendido: indicadores.productoMenosVendido,
+      productoMayorMargen: indicadores.productoMayorMargen,
+      ingredienteMasCaro: indicadores.ingredienteMasCaro,
+      rankingProductos: indicadores.rankingProductos,
+    );
+  }
+
+  RecomendacionIa? _crearRecomendacionGemini(
+    Map<String, dynamic> datos, {
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) {
     final titulo = datos['titulo'];
     final analisisImpacto = datos['analisisImpacto'];
     final planComprasSugerido = datos['planComprasSugerido'];
@@ -326,14 +380,18 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
       return null;
     }
 
-    return RecomendacionIa(
+    return _crearRecomendacion(
       titulo: titulo,
       analisisImpacto: analisisImpacto,
       planComprasSugerido: planComprasSugerido,
       ajustePreciosSugerido: ajustePreciosSugerido,
       comparacionReglaTradicional: comparacionReglaTradicional,
       origen: 'Gemini IA',
-      aprobadaPorAdmin: false,
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
     );
   }
 
@@ -422,7 +480,7 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
         )
         .join('\n');
 
-    return RecomendacionIa(
+    return _crearRecomendacion(
       titulo: 'Reposicion preventiva y proteccion del margen',
       analisisImpacto: [
         resumenMargen,
@@ -439,8 +497,277 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
           'proyecta ambas variables antes de reponer. '
           '$resumenCompras $resumenMargen',
       origen: 'Motor Local Offline',
-      aprobadaPorAdmin: false,
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
     );
+  }
+
+  _IndicadoresOperativos _calcularIndicadores({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) {
+    final insumosPorId = {for (final insumo in insumos) insumo.id: insumo};
+    final productosPorId = {for (final producto in menu) producto.id: producto};
+    final unidadesPorProducto = {
+      for (final producto in menu) producto.id: 0.0,
+    };
+    final ventasPorProducto = {
+      for (final producto in menu) producto.id: 0.0,
+    };
+    final ventasPorDia = <int, double>{};
+    final gastosPorInsumo = <String, double>{};
+
+    for (final insumo in insumos) {
+      gastosPorInsumo[insumo.id] =
+          insumo.stockActual * insumo.costoUnitario;
+    }
+
+    var ventasTotalesBs = 0.0;
+    var costoTotalProduccion = 0.0;
+    for (final pedido in pedidos) {
+      ventasTotalesBs += pedido.totalBs;
+      ventasPorDia.update(
+        pedido.fechaHora.weekday,
+        (ventas) => ventas + pedido.totalBs,
+        ifAbsent: () => pedido.totalBs,
+      );
+      var cantidadEnvases = 0.0;
+      for (final item in pedido.items) {
+        unidadesPorProducto.update(
+          item.idProducto,
+          (cantidad) => cantidad + item.cantidad,
+          ifAbsent: () => 0,
+        );
+        ventasPorProducto.update(
+          item.idProducto,
+          (ventas) => ventas + item.cantidad * item.precioUnitario,
+          ifAbsent: () => item.cantidad * item.precioUnitario,
+        );
+        final producto = productosPorId[item.idProducto];
+        if (producto == null) {
+          continue;
+        }
+        for (final ingrediente in producto.receta) {
+          final costoUnitario = _costoUnitarioActual(
+            ingrediente.idInsumo,
+            insumosPorId,
+            historialPrecios,
+          );
+          final cantidad = ingrediente.cantidad * item.cantidad;
+          final costo = cantidad * costoUnitario;
+          costoTotalProduccion += costo;
+          gastosPorInsumo.update(
+            ingrediente.idInsumo,
+            (gasto) => gasto + costo,
+            ifAbsent: () => costo,
+          );
+        }
+        if (pedido.esParaLlevar && producto.categoria == 'Platos') {
+          cantidadEnvases += item.cantidad;
+        }
+      }
+      if (cantidadEnvases > 0) {
+        final costoUnitarioEnvase = _costoUnitarioActual(
+          'INS-13',
+          insumosPorId,
+          historialPrecios,
+        );
+        final costoEnvases = cantidadEnvases * costoUnitarioEnvase;
+        costoTotalProduccion += costoEnvases;
+        gastosPorInsumo.update(
+          'INS-13',
+          (gasto) => gasto + costoEnvases,
+          ifAbsent: () => costoEnvases,
+        );
+      }
+    }
+
+    var perdidasMermasBs = 0.0;
+    for (final merma in mermas) {
+      final costoUnitario = _costoUnitarioActual(
+        merma.idInsumo,
+        insumosPorId,
+        historialPrecios,
+      );
+      final perdida = merma.cantidadPerdida * costoUnitario;
+      perdidasMermasBs += perdida;
+      gastosPorInsumo.update(
+        merma.idInsumo,
+        (gasto) => gasto + perdida,
+        ifAbsent: () => perdida,
+      );
+    }
+
+    final productos = menu
+        .map(
+          (producto) => (
+            producto: producto,
+            cantidad: unidadesPorProducto[producto.id] ?? 0,
+            ventas: ventasPorProducto[producto.id] ?? 0,
+          ),
+        )
+        .toList();
+    final rankingProductos = productos
+        .map(
+          (dato) => <String, dynamic>{
+            'idProducto': dato.producto.id,
+            'nombreProducto': dato.producto.nombre,
+            'cantidadVendida': dato.cantidad,
+            'ventasBs': dato.ventas,
+          },
+        )
+        .toList()
+      ..sort((a, b) {
+        final ventas = (b['ventasBs'] as double).compareTo(
+          a['ventasBs'] as double,
+        );
+        if (ventas != 0) {
+          return ventas;
+        }
+        return (b['cantidadVendida'] as double).compareTo(
+          a['cantidadVendida'] as double,
+        );
+      });
+
+    final productosPorCantidad = [...productos]
+      ..sort((a, b) {
+        final cantidad = b.cantidad.compareTo(a.cantidad);
+        if (cantidad != 0) {
+          return cantidad;
+        }
+        return b.ventas.compareTo(a.ventas);
+      });
+    final mejorVendido = productosPorCantidad.isEmpty
+        ? 'Sin productos en menú'
+        : productosPorCantidad.first.cantidad <= 0
+        ? 'Sin ventas registradas'
+        : _resumenProducto(productosPorCantidad.first);
+    final productosMenosVendidos = [...productos]
+      ..sort((a, b) => a.cantidad.compareTo(b.cantidad));
+    final menosVendido = productosMenosVendidos.isEmpty
+        ? 'Sin productos en menú'
+        : _resumenProducto(productosMenosVendidos.first);
+
+    final diasOrdenados = ventasPorDia.entries.toList()
+      ..sort((a, b) {
+        final ventas = b.value.compareTo(a.value);
+        return ventas != 0 ? ventas : a.key.compareTo(b.key);
+      });
+    final diaTope = diasOrdenados.isEmpty
+        ? 'Sin ventas registradas'
+        : '${_nombreDia(diasOrdenados.first.key)} '
+              '(${diasOrdenados.first.value.toStringAsFixed(2)} Bs)';
+
+    var productoMayorMargen = 'Sin productos en menú';
+    var margenMayor = double.negativeInfinity;
+    for (final producto in menu) {
+      final costo = producto.receta.fold<double>(
+        0,
+        (total, ingrediente) =>
+            total +
+            ingrediente.cantidad *
+                _costoUnitarioActual(
+                  ingrediente.idInsumo,
+                  insumosPorId,
+                  historialPrecios,
+                ),
+      );
+      final margen = producto.precioVenta <= 0
+          ? 0.0
+          : (producto.precioVenta - costo) / producto.precioVenta * 100;
+      if (margen > margenMayor) {
+        margenMayor = margen;
+        productoMayorMargen =
+            '${producto.nombre} — ${margen.toStringAsFixed(1)}%';
+      }
+    }
+
+    var ingredienteMasCaro = 'Sin insumos disponibles';
+    var impactoMayor = double.negativeInfinity;
+    var precioComercialMayor = double.negativeInfinity;
+    for (final insumo in insumos) {
+      final (precioComercial, unidadComercial) = switch (insumo.unidad) {
+        'g' => (insumo.costoUnitario * 1000, 'kg'),
+        'ml' => (insumo.costoUnitario * 1000, 'L'),
+        _ => (insumo.costoUnitario, 'unid'),
+      };
+      final gasto = gastosPorInsumo[insumo.id] ?? 0;
+      final impacto = precioComercial * gasto;
+      if (impacto > impactoMayor ||
+          (impacto == impactoMayor &&
+              precioComercial > precioComercialMayor)) {
+        impactoMayor = impacto;
+        precioComercialMayor = precioComercial;
+        ingredienteMasCaro =
+            '${insumo.nombre} — ${precioComercial.toStringAsFixed(2)} '
+            'Bs/$unidadComercial · gasto acumulado '
+            '${gasto.toStringAsFixed(2)} Bs';
+      }
+    }
+
+    return _IndicadoresOperativos(
+      ventasTotalesBs: ventasTotalesBs,
+      gananciasNetasBs:
+          ventasTotalesBs - costoTotalProduccion - perdidasMermasBs,
+      perdidasMermasBs: perdidasMermasBs,
+      diaTope: diaTope,
+      productoMejorVendido: mejorVendido,
+      productoMenosVendido: menosVendido,
+      productoMayorMargen: productoMayorMargen,
+      ingredienteMasCaro: ingredienteMasCaro,
+      rankingProductos: List.unmodifiable(rankingProductos),
+    );
+  }
+
+  double _costoUnitarioActual(
+    String idInsumo,
+    Map<String, Insumo> insumosPorId,
+    List<PrecioHistorico> historialPrecios,
+  ) {
+    final insumo = insumosPorId[idInsumo];
+    if (insumo != null) {
+      return insumo.costoUnitario;
+    }
+    final precios = historialPrecios
+        .where((precio) => precio.idInsumo == idInsumo)
+        .toList()
+      ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    if (precios.isEmpty) {
+      throw StateError('No hay costo registrado para el insumo $idInsumo.');
+    }
+    return precios.first.precioUnitario;
+  }
+
+  String _resumenProducto(
+    ({
+      ProductoMenu producto,
+      double cantidad,
+      double ventas,
+    })
+    dato,
+  ) {
+    return '${dato.producto.nombre} '
+        '(${_formatearCantidad(dato.cantidad)} unid · '
+        '${dato.ventas.toStringAsFixed(2)} Bs)';
+  }
+
+  String _nombreDia(int dia) {
+    const nombres = [
+      'Lunes',
+      'Martes',
+      'Miércoles',
+      'Jueves',
+      'Viernes',
+      'Sábado',
+      'Domingo',
+    ];
+    return nombres[dia - 1];
   }
 
   _ProyeccionInsumo _crearProyeccion({
@@ -649,4 +976,28 @@ class _ProyeccionInsumo {
   final double mermaHistorica;
   final double stockProyectado;
   final double cantidadAComprar;
+}
+
+class _IndicadoresOperativos {
+  const _IndicadoresOperativos({
+    required this.ventasTotalesBs,
+    required this.gananciasNetasBs,
+    required this.perdidasMermasBs,
+    required this.diaTope,
+    required this.productoMejorVendido,
+    required this.productoMenosVendido,
+    required this.productoMayorMargen,
+    required this.ingredienteMasCaro,
+    required this.rankingProductos,
+  });
+
+  final double ventasTotalesBs;
+  final double gananciasNetasBs;
+  final double perdidasMermasBs;
+  final String diaTope;
+  final String productoMejorVendido;
+  final String productoMenosVendido;
+  final String productoMayorMargen;
+  final String ingredienteMasCaro;
+  final List<Map<String, dynamic>> rankingProductos;
 }

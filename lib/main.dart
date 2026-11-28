@@ -74,7 +74,6 @@ class _EstadoPantallaPrincipal extends State<PantallaPrincipal> {
                       esIngles: esIngles,
                       esMovil: esMovil,
                       alReiniciar: _confirmarReinicio,
-                      alEjecutarDemo: _ejecutarDemo,
                     ),
                     if (!esMovil)
                       NavigationBar(
@@ -134,21 +133,6 @@ class _EstadoPantallaPrincipal extends State<PantallaPrincipal> {
     ),
   ];
 
-  void _ejecutarDemo() {
-    widget.controlador.ejecutarEscenarioDemoOficial();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          TextoBilingue.mostrar(
-            widget.controlador.esIngles,
-            'Caso práctico aplicado. Carne: 440 g · Naranja: 500 g.',
-            'Demo scenario applied. Beef: 440 g · Oranges: 500 g.',
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _confirmarReinicio() async {
     final esIngles = widget.controlador.esIngles;
     final confirmar = await showDialog<bool>(
@@ -199,14 +183,12 @@ class _BarraSuperior extends StatelessWidget {
     required this.esIngles,
     required this.esMovil,
     required this.alReiniciar,
-    required this.alEjecutarDemo,
   });
 
   final ControladorSilpancheria controlador;
   final bool esIngles;
   final bool esMovil;
   final VoidCallback alReiniciar;
-  final VoidCallback alEjecutarDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -251,20 +233,9 @@ class _BarraSuperior extends StatelessWidget {
       runSpacing: 8,
       alignment: WrapAlignment.end,
       children: [
-        FilledButton.icon(
-          onPressed: alEjecutarDemo,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text(
-            TextoBilingue.mostrar(
-              esIngles,
-              'Demo Caso Práctico',
-              'Run Case Demo',
-            ),
-          ),
-        ),
         OutlinedButton.icon(
           onPressed: alReiniciar,
-          icon: const Icon(Icons.restart_alt_rounded),
+          icon: const Icon(Icons.refresh),
           label: Text(TextoBilingue.mostrar(esIngles, 'Reiniciar', 'Reset')),
         ),
         OutlinedButton(

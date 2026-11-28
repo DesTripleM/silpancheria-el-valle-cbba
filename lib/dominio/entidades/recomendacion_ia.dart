@@ -7,6 +7,15 @@ class RecomendacionIa {
     required this.comparacionReglaTradicional,
     required this.origen,
     required this.aprobadaPorAdmin,
+    required this.ventasTotalesBs,
+    required this.gananciasNetasBs,
+    required this.perdidasMermasBs,
+    required this.diaTope,
+    required this.productoMejorVendido,
+    required this.productoMenosVendido,
+    required this.productoMayorMargen,
+    required this.ingredienteMasCaro,
+    required this.rankingProductos,
   });
 
   final String titulo;
@@ -16,4 +25,13 @@ class RecomendacionIa {
   final String comparacionReglaTradicional;
   final String origen;
   final bool aprobadaPorAdmin;
+  final double ventasTotalesBs;
+  final double gananciasNetasBs;
+  final double perdidasMermasBs;
+  final String diaTope;
+  final String productoMejorVendido;
+  final String productoMenosVendido;
+  final String productoMayorMargen;
+  final String ingredienteMasCaro;
+  final List<Map<String, dynamic>> rankingProductos;
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../dominio/entidades/ingrediente_receta.dart';
 import '../../../../dominio/entidades/insumo.dart';
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
@@ -149,6 +150,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                   ),
                   const SizedBox(height: 18),
                   _crearSeccionMargenes(
+                    context,
                     esIngles,
                     ancho,
                     key: _llaveMargenes,
@@ -209,31 +211,48 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
       ),
       icono: Icons.inventory_2_outlined,
       child: Column(
-        children: controlador.insumos
-            .map(
-              (insumo) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _FilaInsumo(
-                  insumo: insumo,
-                  esIngles: esIngles,
-                  costoAnterior: _costoBaseAnterior(insumo),
-                  alEditar: () => _editarPrecio(context, insumo),
-                  alAplicarAlza: insumo.id == 'INS-01'
-                      ? () => controlador.actualizarPrecioInsumo(
-                          insumo.id,
-                          0.0560,
-                          '56.00 Bs/kg — Alza +16.67% Caso Práctico',
-                        )
-                      : null,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: () => _abrirDialogoInsumo(context),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  '+ Nuevo Ingrediente',
+                  '+ New Ingredient',
                 ),
               ),
-            )
-            .toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...controlador.insumos.map(
+            (insumo) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _FilaInsumo(
+                insumo: insumo,
+                esIngles: esIngles,
+                costoAnterior: _costoBaseAnterior(insumo),
+                alEditar: () => _abrirDialogoInsumo(context, insumo: insumo),
+                alEliminar: () => _confirmarEliminarInsumo(context, insumo),
+                alAplicarAlza: insumo.id == 'INS-01'
+                    ? () => controlador.actualizarPrecioInsumo(
+                        insumo.id,
+                        0.0560,
+                        '56.00 Bs/kg — Alza +16.67% Caso Práctico',
+                      )
+                    : null,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _crearSeccionMargenes(
+    BuildContext context,
     bool esIngles,
     double ancho, {
     required Key key,
@@ -370,6 +389,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                 producto: producto,
                 insumos: controlador.insumos,
                 esIngles: esIngles,
+                alEditar: () => _editarReceta(context, producto),
               ),
             ),
           ),
@@ -416,6 +436,11 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
           ),
           if (recomendacion != null) ...[
             const SizedBox(height: 16),
+            _DashboardInteligencia(
+              recomendacion: recomendacion,
+              esIngles: esIngles,
+            ),
+            const SizedBox(height: 18),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -743,113 +768,146 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
         '${fecha.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _editarPrecio(BuildContext context, Insumo insumo) async {
-    final controladorPrecio = TextEditingController(
-      text: insumo.costoUnitario.toStringAsFixed(4),
+  Future<void> _abrirDialogoInsumo(
+    BuildContext context, {
+    Insumo? insumo,
+  }) async {
+    final datos = await showDialog<_DatosInsumo>(
+      context: context,
+      builder: (context) => _DialogoInsumo(
+        insumo: insumo,
+        esIngles: controlador.esIngles,
+      ),
     );
-    final controladorObservacion = TextEditingController();
-    final formulario = GlobalKey<FormState>();
-    final esIngles = controlador.esIngles;
+    if (datos == null || !context.mounted) {
+      return;
+    }
     try {
-      final datos = await showDialog<_DatosPrecio>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(
-            TextoBilingue.mostrar(
-              esIngles,
-              'Actualizar costo · ${insumo.nombre}',
-              'Update cost · ${insumo.nombre}',
-            ),
-          ),
-          content: Form(
-            key: formulario,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: controladorPrecio,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: TextoBilingue.mostrar(
-                      esIngles,
-                      'Nuevo costo por ${insumo.unidad}',
-                      'New cost per ${insumo.unidad}',
-                    ),
-                    prefixText: 'Bs ',
-                  ),
-                  validator: (valor) {
-                    final precio = double.tryParse(
-                      (valor ?? '').replaceAll(',', '.'),
-                    );
-                    if (precio == null || !precio.isFinite || precio < 0) {
-                      return TextoBilingue.mostrar(
-                        esIngles,
-                        'Ingresa un costo válido.',
-                        'Enter a valid cost.',
-                      );
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: controladorObservacion,
-                  decoration: InputDecoration(
-                    labelText: TextoBilingue.mostrar(
-                      esIngles,
-                      'Observación',
-                      'Note',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                TextoBilingue.mostrar(esIngles, 'Cancelar', 'Cancel'),
-              ),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formulario.currentState!.validate()) {
-                  Navigator.pop(
-                    context,
-                    _DatosPrecio(
-                      costo: double.parse(
-                        controladorPrecio.text.replaceAll(',', '.'),
-                      ),
-                      observacion: controladorObservacion.text.trim().isEmpty
-                          ? TextoBilingue.mostrar(
-                              esIngles,
-                              'Actualización manual de costo',
-                              'Manual cost update',
-                            )
-                          : controladorObservacion.text.trim(),
-                    ),
-                  );
-                }
-              },
-              child: Text(TextoBilingue.mostrar(esIngles, 'Guardar', 'Save')),
-            ),
-          ],
-        ),
-      );
-      if (datos != null) {
-        controlador.actualizarPrecioInsumo(
-          insumo.id,
-          datos.costo,
-          datos.observacion,
+      if (insumo == null) {
+        controlador.agregarInsumo(
+          nombre: datos.nombre,
+          unidad: datos.unidad,
+          nombreProveedor: datos.nombreProveedor,
+          costoUnitario: datos.costoUnitario,
+          stockInicial: datos.stock,
+          stockMinimo: datos.stockMinimo,
+        );
+      } else {
+        controlador.editarInsumo(
+          idInsumo: insumo.id,
+          nombre: datos.nombre,
+          unidad: datos.unidad,
+          nombreProveedor: datos.nombreProveedor,
+          costoUnitario: datos.costoUnitario,
+          stockActual: datos.stock,
+          stockMinimo: datos.stockMinimo,
         );
       }
-    } finally {
-      controladorPrecio.dispose();
-      controladorObservacion.dispose();
+    } on ArgumentError catch (error) {
+      _mostrarSnackBar(context, error.message.toString(), esError: true);
+    } on StateError catch (error) {
+      _mostrarSnackBar(context, error.message.toString(), esError: true);
     }
+  }
+
+  Future<void> _confirmarEliminarInsumo(
+    BuildContext context,
+    Insumo insumo,
+  ) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          TextoBilingue.mostrar(
+            controlador.esIngles,
+            'Eliminar insumo',
+            'Delete ingredient',
+          ),
+        ),
+        content: Text(
+          TextoBilingue.mostrar(
+            controlador.esIngles,
+            '¿Eliminar ${insumo.nombre}? Esta acción no se puede deshacer.',
+            'Delete ${insumo.nombre}? This action cannot be undone.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              TextoBilingue.mostrar(
+                controlador.esIngles,
+                'Cancelar',
+                'Cancel',
+              ),
+            ),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              TextoBilingue.mostrar(controlador.esIngles, 'Eliminar', 'Delete'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !context.mounted) {
+      return;
+    }
+    final error = controlador.eliminarInsumo(insumo.id);
+    _mostrarSnackBar(
+      context,
+      error ??
+          TextoBilingue.mostrar(
+            controlador.esIngles,
+            'Insumo eliminado.',
+            'Ingredient deleted.',
+          ),
+      esError: error != null,
+    );
+  }
+
+  Future<void> _editarReceta(
+    BuildContext context,
+    ProductoMenu producto,
+  ) async {
+    final receta = await showDialog<List<IngredienteReceta>>(
+      context: context,
+      builder: (context) => _DialogoEditorReceta(
+        producto: producto,
+        insumos: controlador.insumos,
+        receta: producto.receta,
+        costoUnitario: (id) => controlador.insumos
+            .firstWhere((insumo) => insumo.id == id)
+            .costoUnitario,
+        esIngles: controlador.esIngles,
+      ),
+    );
+    if (receta == null || !context.mounted) {
+      return;
+    }
+    try {
+      controlador.actualizarRecetaPlato(producto.id, receta);
+    } on ArgumentError catch (error) {
+      _mostrarSnackBar(context, error.message.toString(), esError: true);
+    } on StateError catch (error) {
+      _mostrarSnackBar(context, error.message.toString(), esError: true);
+    }
+  }
+
+  void _mostrarSnackBar(
+    BuildContext context,
+    String mensaje, {
+    bool esError = false,
+  }) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: esError ? Theme.of(context).colorScheme.error : null,
+          content: Text(mensaje),
+        ),
+      );
   }
 }
 
@@ -992,12 +1050,291 @@ class _ResumenFinanciero extends StatelessWidget {
   }
 }
 
+class _DashboardInteligencia extends StatelessWidget {
+  const _DashboardInteligencia({
+    required this.recomendacion,
+    required this.esIngles,
+  });
+
+  final RecomendacionIa recomendacion;
+  final bool esIngles;
+
+  @override
+  Widget build(BuildContext context) {
+    final ventas = recomendacion.ventasTotalesBs;
+    final ganancias = recomendacion.gananciasNetasBs;
+    final perdidas = recomendacion.perdidasMermasBs;
+    final ranking = recomendacion.rankingProductos;
+    final ventaMaxima = ranking.fold<double>(
+      0,
+      (maximo, producto) =>
+          ((producto['ventasBs'] as num).toDouble() > maximo)
+          ? (producto['ventasBs'] as num).toDouble()
+          : maximo,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          TextoBilingue.mostrar(
+            esIngles,
+            'Inteligencia operativa y financiera',
+            'Operational and financial intelligence',
+          ),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final anchoTarjeta = constraints.maxWidth >= 720
+                ? (constraints.maxWidth - 24) / 3
+                : (constraints.maxWidth - 12) / 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Ventas totales',
+                      'Total sales',
+                    ),
+                    'Bs ${ventas.toStringAsFixed(2)}',
+                    Icons.point_of_sale_rounded,
+                    Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Ganancia neta estimada',
+                      'Estimated net profit',
+                    ),
+                    'Bs ${ganancias.toStringAsFixed(2)}',
+                    Icons.trending_up_rounded,
+                    Colors.green.shade700,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Pérdidas por merma',
+                      'Waste losses',
+                    ),
+                    'Bs ${perdidas.toStringAsFixed(2)}',
+                    Icons.trending_down_rounded,
+                    Colors.red.shade700,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final anchoTarjeta = constraints.maxWidth >= 850
+                ? (constraints.maxWidth - 48) / 5
+                : constraints.maxWidth >= 560
+                ? (constraints.maxWidth - 24) / 3
+                : constraints.maxWidth;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(esIngles, 'Día tope', 'Top sales day'),
+                    recomendacion.diaTope,
+                    Icons.calendar_month_rounded,
+                    Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Producto mejor vendido',
+                      'Best-selling product',
+                    ),
+                    recomendacion.productoMejorVendido,
+                    Icons.star_rounded,
+                    Colors.amber.shade800,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Producto menos vendido',
+                      'Lowest-selling product',
+                    ),
+                    recomendacion.productoMenosVendido,
+                    Icons.remove_shopping_cart_rounded,
+                    Theme.of(context).colorScheme.secondary,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Producto con mayor margen',
+                      'Highest-margin product',
+                    ),
+                    recomendacion.productoMayorMargen,
+                    Icons.percent_rounded,
+                    Colors.green.shade700,
+                  ),
+                ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Ingrediente más caro',
+                      'Most expensive ingredient',
+                    ),
+                    recomendacion.ingredienteMasCaro,
+                    Icons.inventory_2_rounded,
+                    Colors.deepOrange.shade700,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        Text(
+          TextoBilingue.mostrar(
+            esIngles,
+            'Ventas por producto',
+            'Sales by product',
+          ),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (ranking.isEmpty)
+          Text(
+            TextoBilingue.mostrar(
+              esIngles,
+              'No hay productos para mostrar.',
+              'There are no products to display.',
+            ),
+          )
+        else
+          ...ranking.map((producto) {
+            final cantidad = (producto['cantidadVendida'] as num).toDouble();
+            final venta = (producto['ventasBs'] as num).toDouble();
+            final proporcion = ventaMaxima > 0 ? venta / ventaMaxima : 0.0;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          producto['nombreProducto'] as String,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      Text(
+                        '${cantidad.toStringAsFixed(cantidad % 1 == 0 ? 0 : 1)} '
+                        '${TextoBilingue.mostrar(esIngles, 'unid', 'units')} · '
+                        'Bs ${venta.toStringAsFixed(2)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  LinearProgressIndicator(
+                    value: proporcion.clamp(0.0, 1.0),
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(8),
+                    color: Theme.of(context).colorScheme.primary,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _tarjetaIndicador(
+    BuildContext context,
+    String etiqueta,
+    String valor,
+    IconData icono,
+    Color color,
+  ) {
+    return Card(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icono, color: color, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    etiqueta,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              valor,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _FilaInsumo extends StatelessWidget {
   const _FilaInsumo({
     required this.insumo,
     required this.esIngles,
     required this.costoAnterior,
     required this.alEditar,
+    required this.alEliminar,
     this.alAplicarAlza,
   });
 
@@ -1005,6 +1342,7 @@ class _FilaInsumo extends StatelessWidget {
   final bool esIngles;
   final double costoAnterior;
   final VoidCallback alEditar;
+  final VoidCallback alEliminar;
   final VoidCallback? alAplicarAlza;
 
   @override
@@ -1137,11 +1475,21 @@ class _FilaInsumo extends StatelessWidget {
               IconButton(
                 tooltip: TextoBilingue.mostrar(
                   esIngles,
-                  'Editar costo',
-                  'Edit cost',
+                  'Editar insumo',
+                  'Edit ingredient',
                 ),
                 onPressed: alEditar,
                 icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: TextoBilingue.mostrar(
+                  esIngles,
+                  'Eliminar insumo',
+                  'Delete ingredient',
+                ),
+                onPressed: alEliminar,
+                icon: const Icon(Icons.delete_outline_rounded),
+                color: Theme.of(context).colorScheme.error,
               ),
             ],
           );
@@ -1252,11 +1600,13 @@ class _DesgloseReceta extends StatelessWidget {
     required this.producto,
     required this.insumos,
     required this.esIngles,
+    required this.alEditar,
   });
 
   final ProductoMenu producto;
   final List<Insumo> insumos;
   final bool esIngles;
+  final VoidCallback alEditar;
 
   @override
   Widget build(BuildContext context) {
@@ -1311,6 +1661,23 @@ class _DesgloseReceta extends StatelessWidget {
                     esIngles: esIngles,
                   ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: alEditar,
+                icon: const Icon(Icons.edit_note_rounded),
+                label: Text(
+                  TextoBilingue.mostrar(
+                    esIngles,
+                    'Editar Receta',
+                    'Edit Recipe',
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -1439,9 +1806,918 @@ class _TarjetaComparativa extends StatelessWidget {
   }
 }
 
-class _DatosPrecio {
-  const _DatosPrecio({required this.costo, required this.observacion});
+class _DatosInsumo {
+  const _DatosInsumo({
+    required this.nombre,
+    required this.unidad,
+    required this.nombreProveedor,
+    required this.costoUnitario,
+    required this.stock,
+    required this.stockMinimo,
+  });
 
-  final double costo;
-  final String observacion;
+  final String nombre;
+  final String unidad;
+  final String nombreProveedor;
+  final double costoUnitario;
+  final double stock;
+  final double stockMinimo;
 }
+
+class _DialogoInsumo extends StatefulWidget {
+  const _DialogoInsumo({required this.esIngles, this.insumo});
+
+  final bool esIngles;
+  final Insumo? insumo;
+
+  @override
+  State<_DialogoInsumo> createState() => _EstadoDialogoInsumo();
+}
+
+class _EstadoDialogoInsumo extends State<_DialogoInsumo> {
+  final GlobalKey<FormState> _formulario = GlobalKey<FormState>();
+  late final TextEditingController _nombre;
+  late final TextEditingController _proveedor;
+  late final TextEditingController _costo;
+  late final TextEditingController _stock;
+  late final TextEditingController _stockMinimo;
+  late String _unidad;
+
+  bool get _esEdicion => widget.insumo != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final insumo = widget.insumo;
+    _nombre = TextEditingController(text: insumo?.nombre ?? '');
+    _proveedor = TextEditingController(text: insumo?.nombreProveedor ?? '');
+    _costo = TextEditingController(
+      text: insumo?.costoUnitario.toString() ?? '',
+    );
+    _stock = TextEditingController(text: _textoNumero(insumo?.stockActual));
+    _stockMinimo = TextEditingController(
+      text: _textoNumero(insumo?.stockMinimo),
+    );
+    _unidad = insumo?.unidad ?? 'g';
+  }
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    _proveedor.dispose();
+    _costo.dispose();
+    _stock.dispose();
+    _stockMinimo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esIngles = widget.esIngles;
+    final tamano = MediaQuery.sizeOf(context);
+    final etiquetaStock = TextoBilingue.mostrar(
+      esIngles,
+      _esEdicion ? 'Stock actual' : 'Stock inicial',
+      _esEdicion ? 'Current stock' : 'Initial stock',
+    );
+    return AlertDialog(
+      title: Text(
+        TextoBilingue.mostrar(
+          esIngles,
+          _esEdicion ? 'Editar insumo' : 'Nuevo ingrediente',
+          _esEdicion ? 'Edit ingredient' : 'New ingredient',
+        ),
+      ),
+      content: SizedBox(
+        width: tamano.width < 680 ? tamano.width * 0.78 : 480,
+        child: Form(
+          key: _formulario,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _nombre,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Nombre del insumo',
+                      'Ingredient name',
+                    ),
+                  ),
+                  validator: (valor) => (valor ?? '').trim().isEmpty
+                      ? TextoBilingue.mostrar(
+                          esIngles,
+                          'Ingresa un nombre.',
+                          'Enter a name.',
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _unidad,
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Unidad base',
+                      'Base unit',
+                    ),
+                  ),
+                  items: const ['g', 'ml', 'unid']
+                      .map(
+                        (unidad) => DropdownMenuItem(
+                          value: unidad,
+                          child: Text(unidad),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (unidad) {
+                    if (unidad != null) {
+                      setState(() => _unidad = unidad);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _proveedor,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Proveedor',
+                      'Supplier',
+                    ),
+                  ),
+                  validator: (valor) => (valor ?? '').trim().isEmpty
+                      ? TextoBilingue.mostrar(
+                          esIngles,
+                          'Ingresa un proveedor.',
+                          'Enter a supplier.',
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _costo,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Costo por $_unidad',
+                      'Cost per $_unidad',
+                    ),
+                    prefixText: 'Bs ',
+                    helperText: _ayudaCosto(esIngles, _unidad),
+                    helperMaxLines: 2,
+                  ),
+                  validator: (valor) => _validarNumero(
+                    esIngles,
+                    valor,
+                    permitirCero: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _stock,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: '$etiquetaStock ($_unidad)',
+                  ),
+                  validator: (valor) => _validarNumero(
+                    esIngles,
+                    valor,
+                    permitirCero: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _stockMinimo,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Stock mínimo ($_unidad)',
+                      'Minimum stock ($_unidad)',
+                    ),
+                  ),
+                  validator: (valor) => _validarNumero(
+                    esIngles,
+                    valor,
+                    permitirCero: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(TextoBilingue.mostrar(esIngles, 'Cancelar', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formulario.currentState!.validate()) {
+              return;
+            }
+            Navigator.pop(
+              context,
+              _DatosInsumo(
+                nombre: _nombre.text.trim(),
+                unidad: _unidad,
+                nombreProveedor: _proveedor.text.trim(),
+                costoUnitario: _leerNumero(_costo.text),
+                stock: _leerNumero(_stock.text),
+                stockMinimo: _leerNumero(_stockMinimo.text),
+              ),
+            );
+          },
+          child: Text(
+            TextoBilingue.mostrar(
+              esIngles,
+              _esEdicion ? 'Guardar cambios' : 'Crear insumo',
+              _esEdicion ? 'Save changes' : 'Create ingredient',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _ayudaCosto(bool esIngles, String unidad) {
+    final ayuda = switch (unidad) {
+      'g' => TextoBilingue.mostrar(
+        esIngles,
+        'Se guarda en Bs/g. Ej.: Bs 48/kg = Bs 0,048/g.',
+        'Stored in Bs/g. Example: Bs 48/kg = Bs 0.048/g.',
+      ),
+      'ml' => TextoBilingue.mostrar(
+        esIngles,
+        'Se guarda en Bs/ml. Ej.: Bs 16/L = Bs 0,016/ml.',
+        'Stored in Bs/ml. Example: Bs 16/L = Bs 0.016/ml.',
+      ),
+      _ => TextoBilingue.mostrar(
+        esIngles,
+        'Se guarda en Bs/unid.',
+        'Stored in Bs/unit.',
+      ),
+    };
+    return ayuda;
+  }
+
+  String? _validarNumero(
+    bool esIngles,
+    String? valor, {
+    required bool permitirCero,
+  }) {
+    final numero = double.tryParse((valor ?? '').replaceAll(',', '.'));
+    if (numero == null ||
+        !numero.isFinite ||
+        numero < 0 ||
+        (!permitirCero && numero == 0)) {
+      return TextoBilingue.mostrar(
+        esIngles,
+        'Ingresa un número válido no negativo.',
+        'Enter a valid non-negative number.',
+      );
+    }
+    return null;
+  }
+}
+
+String _textoNumero(double? valor) => valor?.toString() ?? '';
+double _leerNumero(String texto) =>
+    double.parse(texto.trim().replaceAll(',', '.'));
+
+class _IngredienteBorradorReceta {
+  _IngredienteBorradorReceta({
+    required this.insumo,
+    required this.controladorCantidad,
+    required this.unidad,
+  });
+
+  final Insumo insumo;
+  final TextEditingController controladorCantidad;
+  String unidad;
+
+  void dispose() => controladorCantidad.dispose();
+}
+
+class _DialogoEditorReceta extends StatefulWidget {
+  const _DialogoEditorReceta({
+    required this.producto,
+    required this.insumos,
+    required this.receta,
+    required this.costoUnitario,
+    required this.esIngles,
+  });
+
+  final ProductoMenu producto;
+  final List<Insumo> insumos;
+  final List<IngredienteReceta> receta;
+  final double Function(String idInsumo) costoUnitario;
+  final bool esIngles;
+
+  @override
+  State<_DialogoEditorReceta> createState() => _EstadoDialogoEditorReceta();
+}
+
+class _EstadoDialogoEditorReceta extends State<_DialogoEditorReceta> {
+  final GlobalKey<FormState> _formulario = GlobalKey<FormState>();
+  final TextEditingController _cantidadNueva = TextEditingController();
+  late final List<_IngredienteBorradorReceta> _ingredientes;
+  String? _idNuevoInsumo;
+  String? _unidadNueva;
+  String? _errorNuevo;
+  String? _errorReceta;
+
+  @override
+  void initState() {
+    super.initState();
+    _ingredientes = widget.receta.map((ingrediente) {
+      final insumo = widget.insumos.firstWhere(
+        (insumo) => insumo.id == ingrediente.idInsumo,
+      );
+      return _IngredienteBorradorReceta(
+        insumo: insumo,
+        controladorCantidad: TextEditingController(
+          text: _formatearCantidadReceta(ingrediente.cantidad),
+        ),
+        unidad: insumo.unidad,
+      );
+    }).toList();
+    final disponible = _insumosDisponibles;
+    if (disponible.isNotEmpty) {
+      _idNuevoInsumo = disponible.first.id;
+      _unidadNueva = disponible.first.unidad;
+    }
+  }
+
+  @override
+  void dispose() {
+    _cantidadNueva.dispose();
+    for (final ingrediente in _ingredientes) {
+      ingrediente.dispose();
+    }
+    super.dispose();
+  }
+
+  List<Insumo> get _insumosDisponibles {
+    final idsUsados = _ingredientes.map((ingrediente) => ingrediente.insumo.id);
+    return widget.insumos
+        .where((insumo) => !idsUsados.contains(insumo.id))
+        .toList();
+  }
+
+  Insumo? get _insumoNuevo {
+    for (final insumo in widget.insumos) {
+      if (insumo.id == _idNuevoInsumo) {
+        return insumo;
+      }
+    }
+    return null;
+  }
+
+  double? get _costoTotalEstimado {
+    if (_ingredientes.isEmpty) {
+      return null;
+    }
+    var total = 0.0;
+    for (final ingrediente in _ingredientes) {
+      final cantidad = _cantidadBase(ingrediente);
+      if (cantidad == null) {
+        return null;
+      }
+      total += cantidad * widget.costoUnitario(ingrediente.insumo.id);
+    }
+    return total;
+  }
+
+  double? get _margenEstimado {
+    final costo = _costoTotalEstimado;
+    if (costo == null || widget.producto.precioVenta <= 0) {
+      return null;
+    }
+    return (widget.producto.precioVenta - costo) /
+        widget.producto.precioVenta *
+        100;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esIngles = widget.esIngles;
+    final dimensiones = MediaQuery.sizeOf(context);
+    final formato = Theme.of(context);
+    return AlertDialog(
+      title: Text(
+        '${TextoBilingue.mostrar(esIngles, 'Editar receta', 'Edit recipe')} · '
+        '${esIngles ? widget.producto.nombreIngles : widget.producto.nombre}',
+      ),
+      content: SizedBox(
+        width: dimensiones.width < 700 ? dimensiones.width * 0.78 : 620,
+        height: dimensiones.height < 640
+            ? dimensiones.height * 0.48
+            : 460,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Form(
+                  key: _formulario,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        TextoBilingue.mostrar(
+                          esIngles,
+                          'Modifica cantidades o agrega y quita ingredientes. '
+                              'Las cantidades se guardan convertidas a la unidad base.',
+                          'Change amounts or add and remove ingredients. '
+                              'Amounts are saved in the ingredient base unit.',
+                        ),
+                        style: formato.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      for (final ingrediente in _ingredientes)
+                        _filaIngrediente(context, ingrediente),
+                      if (_errorReceta != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _errorReceta!,
+                            style: TextStyle(
+                              color: formato.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      _seccionAgregarIngrediente(context),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 18),
+            _resumenCostos(context),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(TextoBilingue.mostrar(esIngles, 'Cancelar', 'Cancel')),
+        ),
+        FilledButton.icon(
+          onPressed: _guardarReceta,
+          icon: const Icon(Icons.save_outlined),
+          label: Text(
+            TextoBilingue.mostrar(esIngles, 'Guardar Receta', 'Save Recipe'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _filaIngrediente(
+    BuildContext context,
+    _IngredienteBorradorReceta ingrediente,
+  ) {
+    final esIngles = widget.esIngles;
+    final color = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey(ingrediente.insumo.id),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ingrediente.insumo.nombre,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              IconButton(
+                tooltip: TextoBilingue.mostrar(
+                  esIngles,
+                  'Quitar ingrediente',
+                  'Remove ingredient',
+                ),
+                onPressed: () => _quitarIngrediente(ingrediente),
+                icon: const Icon(Icons.remove_circle_outline_rounded),
+                color: color.error,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: ingrediente.controladorCantidad,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Cantidad',
+                      'Amount',
+                    ),
+                    isDense: true,
+                  ),
+                  validator: (valor) {
+                    final numero = _intentarLeerNumero(valor ?? '');
+                    if (numero == null || !numero.isFinite || numero <= 0) {
+                      return TextoBilingue.mostrar(
+                        esIngles,
+                        'Usa una cantidad mayor que cero.',
+                        'Enter an amount greater than zero.',
+                      );
+                    }
+                    return null;
+                  },
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 110,
+                child: DropdownButtonFormField<String>(
+                  initialValue: ingrediente.unidad,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: TextoBilingue.mostrar(
+                      esIngles,
+                      'Unidad',
+                      'Unit',
+                    ),
+                    isDense: true,
+                  ),
+                  items: _unidadesDeEntrada(ingrediente.insumo.unidad)
+                      .map(
+                        (unidad) => DropdownMenuItem(
+                          value: unidad,
+                          child: Text(unidad),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (unidad) {
+                    if (unidad != null) {
+                      _cambiarUnidad(ingrediente, unidad);
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${TextoBilingue.mostrar(widget.esIngles, 'Costo', 'Cost')}: '
+              'Bs ${widget.costoUnitario(ingrediente.insumo.id).toStringAsFixed(4)}'
+              '/${ingrediente.insumo.unidad}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _seccionAgregarIngrediente(BuildContext context) {
+    final esIngles = widget.esIngles;
+    final disponibles = _insumosDisponibles;
+    final insumoSeleccionado = _insumoNuevo;
+    final unidades = insumoSeleccionado == null
+        ? const <String>[]
+        : _unidadesDeEntrada(insumoSeleccionado.unidad);
+    return Card(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              TextoBilingue.mostrar(
+                esIngles,
+                'Agregar ingrediente',
+                'Add ingredient',
+              ),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            if (disponibles.isEmpty)
+              Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'Todos los insumos están en esta receta.',
+                  'All ingredients are already in this recipe.',
+                ),
+              )
+            else ...[
+              DropdownButtonFormField<String>(
+                initialValue: _idNuevoInsumo,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: TextoBilingue.mostrar(
+                    esIngles,
+                    'Insumo',
+                    'Ingredient',
+                  ),
+                ),
+                items: disponibles
+                    .map(
+                      (insumo) => DropdownMenuItem(
+                        value: insumo.id,
+                        child: Text(
+                          '${insumo.nombre} (${insumo.unidad})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (id) {
+                  setState(() {
+                    _idNuevoInsumo = id;
+                    _unidadNueva = _insumoNuevo?.unidad;
+                    _errorNuevo = null;
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _cantidadNueva,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: TextoBilingue.mostrar(
+                          esIngles,
+                          'Cantidad',
+                          'Amount',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _unidadNueva,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: TextoBilingue.mostrar(
+                          esIngles,
+                          'Unidad',
+                          'Unit',
+                        ),
+                      ),
+                      items: unidades
+                          .map(
+                            (unidad) => DropdownMenuItem(
+                              value: unidad,
+                              child: Text(unidad),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (unidad) {
+                        if (unidad != null) {
+                          setState(() {
+                            _unidadNueva = unidad;
+                            _errorNuevo = null;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (_errorNuevo != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    _errorNuevo!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _agregarIngrediente,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Agregar a receta',
+                      'Add to recipe',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _resumenCostos(BuildContext context) {
+    final costo = _costoTotalEstimado;
+    final margen = _margenEstimado;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      runSpacing: 8,
+      children: [
+        _datoResumen(
+          context,
+          TextoBilingue.mostrar(
+            widget.esIngles,
+            'Nuevo Costo Total (Bs)',
+            'New Total Cost (Bs)',
+          ),
+          costo?.toStringAsFixed(2) ?? '—',
+        ),
+        _datoResumen(
+          context,
+          TextoBilingue.mostrar(
+            widget.esIngles,
+            'Nuevo Margen (%)',
+            'New Margin (%)',
+          ),
+          margen == null ? '—' : '${margen.toStringAsFixed(1)}%',
+        ),
+      ],
+    );
+  }
+
+  Widget _datoResumen(BuildContext context, String etiqueta, String valor) {
+    return SizedBox(
+      width: 190,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(etiqueta, style: Theme.of(context).textTheme.labelSmall),
+          Text(valor, style: Theme.of(context).textTheme.titleMedium),
+        ],
+      ),
+    );
+  }
+
+  void _agregarIngrediente() {
+    final insumo = _insumoNuevo;
+    final unidad = _unidadNueva;
+    final cantidad = _intentarLeerNumero(_cantidadNueva.text);
+    if (insumo == null ||
+        unidad == null ||
+        cantidad == null ||
+        !cantidad.isFinite ||
+        cantidad <= 0) {
+      setState(() {
+        _errorNuevo = TextoBilingue.mostrar(
+          widget.esIngles,
+          'Selecciona un insumo e ingresa una cantidad válida.',
+          'Select an ingredient and enter a valid amount.',
+        );
+      });
+      return;
+    }
+    setState(() {
+      _ingredientes.add(
+        _IngredienteBorradorReceta(
+          insumo: insumo,
+          controladorCantidad: TextEditingController(
+            text: _cantidadNueva.text.trim().replaceAll(',', '.'),
+          ),
+          unidad: unidad,
+        ),
+      );
+      _cantidadNueva.clear();
+      _errorNuevo = null;
+      _errorReceta = null;
+      final disponibles = _insumosDisponibles;
+      _idNuevoInsumo = disponibles.isEmpty ? null : disponibles.first.id;
+      _unidadNueva = _insumoNuevo?.unidad;
+    });
+  }
+
+  void _quitarIngrediente(_IngredienteBorradorReceta ingrediente) {
+    setState(() {
+      _ingredientes.remove(ingrediente);
+      ingrediente.dispose();
+      if (_idNuevoInsumo == null) {
+        _idNuevoInsumo = _insumosDisponibles.firstOrNull?.id;
+        _unidadNueva = _insumoNuevo?.unidad;
+      }
+    });
+  }
+
+  void _cambiarUnidad(
+    _IngredienteBorradorReceta ingrediente,
+    String nuevaUnidad,
+  ) {
+    final cantidad = _intentarLeerNumero(
+      ingrediente.controladorCantidad.text,
+    );
+    if (cantidad != null && cantidad.isFinite) {
+      final cantidadBase =
+          cantidad *
+          _factorConversion(ingrediente.unidad, ingrediente.insumo.unidad);
+      ingrediente.controladorCantidad.text = _formatearCantidadReceta(
+        cantidadBase /
+            _factorConversion(nuevaUnidad, ingrediente.insumo.unidad),
+      );
+    }
+    setState(() => ingrediente.unidad = nuevaUnidad);
+  }
+
+  double? _cantidadBase(_IngredienteBorradorReceta ingrediente) {
+    final cantidad = _intentarLeerNumero(ingrediente.controladorCantidad.text);
+    if (cantidad == null || !cantidad.isFinite || cantidad <= 0) {
+      return null;
+    }
+    return cantidad *
+        _factorConversion(ingrediente.unidad, ingrediente.insumo.unidad);
+  }
+
+  void _guardarReceta() {
+    if (_ingredientes.isEmpty) {
+      setState(() {
+        _errorReceta = TextoBilingue.mostrar(
+          widget.esIngles,
+          'La receta debe tener al menos un ingrediente.',
+          'The recipe must contain at least one ingredient.',
+        );
+      });
+      return;
+    }
+    if (!_formulario.currentState!.validate()) {
+      return;
+    }
+    final receta = _ingredientes
+        .map(
+          (ingrediente) => IngredienteReceta(
+            idInsumo: ingrediente.insumo.id,
+            cantidad: _cantidadBase(ingrediente)!,
+          ),
+        )
+        .toList();
+    Navigator.pop(context, receta);
+  }
+}
+
+List<String> _unidadesDeEntrada(String unidadBase) {
+  switch (unidadBase) {
+    case 'g':
+      return const ['g', 'kg', 'oz'];
+    case 'ml':
+      return const ['ml', 'L', 'oz'];
+    default:
+      return const ['unid'];
+  }
+}
+
+double _factorConversion(String unidadEntrada, String unidadBase) {
+  if (unidadEntrada == unidadBase) {
+    return 1;
+  }
+  if (unidadBase == 'g') {
+    if (unidadEntrada == 'kg') {
+      return 1000;
+    }
+    if (unidadEntrada == 'oz') {
+      return 28.35;
+    }
+  }
+  if (unidadBase == 'ml') {
+    if (unidadEntrada == 'L') {
+      return 1000;
+    }
+    if (unidadEntrada == 'oz') {
+      return 29.57;
+    }
+  }
+  throw ArgumentError('La unidad ingresada no corresponde a la unidad base.');
+}
+
+double? _intentarLeerNumero(String valor) =>
+    double.tryParse(valor.trim().replaceAll(',', '.'));

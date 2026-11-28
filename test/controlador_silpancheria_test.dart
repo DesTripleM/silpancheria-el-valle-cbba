@@ -1,30 +1,40 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hackaton/dominio/entidades/ingrediente_receta.dart';
 import 'package:hackaton/dominio/entidades/pedido.dart';
 import 'package:hackaton/presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.dart';
 
 void main() {
-  test('el escenario demo aplica precio, pedidos y consumos exactos', () {
+  test('el controlador registra pedidos con el costo vigente', () {
     final controlador = ControladorSilpancheria();
     addTearDown(controlador.dispose);
 
-    controlador.ejecutarEscenarioDemoOficial();
+    controlador.actualizarPrecioInsumo(
+      'INS-01',
+      0.0560,
+      'Actualización de proveedor',
+    );
+    final pedido = controlador.registrarPedido(
+      modalidad: 'Mesa 3',
+      idPersonalizado: 'PED-101',
+      items: const [
+        ItemPedido(idProducto: 'PROD-01', cantidad: 6, precioUnitario: 28),
+        ItemPedido(idProducto: 'PROD-04', cantidad: 4, precioUnitario: 10),
+      ],
+      estadoInicial: 'Pendiente',
+    );
 
-    expect(_stock(controlador, 'INS-01'), 440);
-    expect(_stock(controlador, 'INS-11'), 500);
-    expect(_stock(controlador, 'INS-13'), 92);
+    expect(_stock(controlador, 'INS-01'), 1660);
+    expect(_stock(controlador, 'INS-11'), 1500);
+    expect(_stock(controlador, 'INS-13'), 100);
     expect(
       controlador.insumos
           .firstWhere((insumo) => insumo.id == 'INS-01')
           .costoUnitario,
       0.0560,
     );
-    expect(controlador.pedidos.take(3).map((pedido) => pedido.id), [
-      'PED-103',
-      'PED-102',
-      'PED-101',
-    ]);
-    expect(controlador.pedidos[1].estadoCocina, 'En preparación');
-    expect(controlador.pedidos[2].estadoBarra, 'Pendiente');
+    expect(pedido.id, 'PED-101');
+    expect(controlador.pedidos.first.estadoCocina, 'Pendiente');
+    expect(controlador.pedidos.first.estadoBarra, 'Pendiente');
   });
 
   test('un pedido para llevar descuenta envases solo por platos', () {
@@ -62,6 +72,82 @@ void main() {
     );
     expect(controlador.historialPrecios, hasLength(historialInicial + 1));
     expect(controlador.historialPrecios.first.observacion, 'Ajuste de prueba');
+  });
+
+  test(
+    'el CRUD de insumos conserva historial y bloquea borrar recetas usadas',
+    () {
+      final controlador = ControladorSilpancheria();
+      addTearDown(controlador.dispose);
+
+      final historialInicial = controlador.historialPrecios.length;
+      final insumo = controlador.agregarInsumo(
+        nombre: 'Queso fresco',
+        unidad: 'g',
+        nombreProveedor: 'Lácteos del Valle',
+        costoUnitario: 0.025,
+        stockInicial: 1200,
+        stockMinimo: 300,
+      );
+
+      expect(insumo.id, 'INS-14');
+      expect(insumo.stockInicial, 1200);
+      expect(controlador.historialPrecios, hasLength(historialInicial + 1));
+      expect(controlador.historialPrecios.first.idInsumo, 'INS-14');
+      expect(
+        controlador.eliminarInsumo('INS-01'),
+        contains('Silpancho Clásico Cochabambino'),
+      );
+
+      controlador.editarInsumo(
+        idInsumo: 'INS-14',
+        nombre: 'Quesillo fresco',
+        unidad: 'g',
+        nombreProveedor: 'Lácteos del Valle',
+        costoUnitario: 0.03,
+        stockActual: 900,
+        stockMinimo: 250,
+      );
+      expect(controlador.insumos.last.nombre, 'Quesillo fresco');
+      expect(controlador.insumos.last.stockInicial, 1200);
+      expect(controlador.historialPrecios, hasLength(historialInicial + 2));
+      expect(controlador.eliminarInsumo('INS-14'), isNull);
+      expect(
+        controlador.insumos.any((actual) => actual.id == 'INS-14'),
+        isFalse,
+      );
+      expect(
+        controlador
+            .agregarInsumo(
+              nombre: 'Mantequilla',
+              unidad: 'g',
+              nombreProveedor: 'Lácteos del Valle',
+              costoUnitario: 0.04,
+              stockInicial: 500,
+              stockMinimo: 100,
+            )
+            .id,
+        'INS-15',
+      );
+    },
+  );
+
+  test('actualizar receta recalcula el costo y el margen del producto', () {
+    final controlador = ControladorSilpancheria();
+    addTearDown(controlador.dispose);
+
+    controlador.actualizarRecetaPlato('PROD-04', const [
+      IngredienteReceta(idInsumo: 'INS-01', cantidad: 100),
+    ]);
+    final producto = controlador.menu.firstWhere(
+      (producto) => producto.id == 'PROD-04',
+    );
+
+    expect(controlador.calcularCostoPlato(producto), closeTo(4.8, 0.000001));
+    expect(
+      controlador.calcularMargenPorcentaje(producto),
+      closeTo(52, 0.000001),
+    );
   });
 
   test('los estados por área se actualizan de forma independiente', () {

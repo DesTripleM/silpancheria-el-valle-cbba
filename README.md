@@ -22,6 +22,8 @@ servidor_gemini.mjs  Proxy local Node.js; conserva la clave fuera del navegador
 
 El costo de cada plato se calcula sumando `cantidad × costoUnitario` de cada ingrediente. El registro de pedidos descuenta existencias y aplica la regla de envases para llevar. Estas operaciones son deterministas. Gemini recibe contexto estructurado para analizar reposición, mermas y cambios de margen; su resultado se presenta como recomendación pendiente de supervisión humana.
 
+Desde Administración se pueden crear y editar insumos, consultar su historial de costos y eliminar únicamente los que no estén referenciados por una receta. El editor de recetas permite ajustar cantidades y convertir unidades de entrada a la unidad base del insumo; costos y márgenes se recalculan al guardar los cambios.
+
 ## Requisitos
 
 - Flutter SDK instalado y disponible en `PATH`.
@@ -59,7 +61,7 @@ La suite incluye los cálculos de costo inicial y posterior al caso práctico, e
 
 ## Caso práctico oficial
 
-El botón **Demo Caso Práctico** aplica el alza de carne INS-01 a Bs 0,0560/g y registra PED-101, PED-102 y PED-103. El resultado validado por pruebas es:
+El caso práctico oficial se reproduce mediante operaciones de usuario: actualizar INS-01 a Bs 0,0560/g y registrar sucesivamente PED-101, PED-102 y PED-103 con sus modalidades y productos definidos en `test/caso_practico_silpancheria_test.dart`. El resultado validado por pruebas es:
 
 | Indicador | Resultado |
 |---|---:|

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../../datos/fuentes_datos/datos_semilla_silpancheria.dart';
 import '../../../../datos/repositorios/servicio_ia_hibrido.dart';
 import '../../../../dominio/contratos/contrato_ia.dart';
+import '../../../../dominio/entidades/ingrediente_receta.dart';
 import '../../../../dominio/entidades/insumo.dart';
 import '../../../../dominio/entidades/merma.dart';
 import '../../../../dominio/entidades/pedido.dart';
@@ -111,6 +112,192 @@ class ControladorSilpancheria extends ChangeNotifier {
       ),
       ..._historialPrecios,
     ];
+    _recomendacionActual = null;
+    notifyListeners();
+  }
+
+  Insumo agregarInsumo({
+    required String nombre,
+    required String unidad,
+    required String nombreProveedor,
+    required double costoUnitario,
+    required double stockInicial,
+    required double stockMinimo,
+  }) {
+    _validarDatosInsumo(
+      nombre: nombre,
+      unidad: unidad,
+      nombreProveedor: nombreProveedor,
+      costoUnitario: costoUnitario,
+      stockActual: stockInicial,
+      stockMinimo: stockMinimo,
+    );
+    final ahora = DateTime.now();
+    final insumo = Insumo(
+      id: _siguienteIdInsumo(),
+      nombre: nombre.trim(),
+      unidad: unidad,
+      idProveedor: _idProveedorParaNombre(nombreProveedor.trim()),
+      nombreProveedor: nombreProveedor.trim(),
+      costoUnitario: costoUnitario,
+      stockActual: stockInicial,
+      stockMinimo: stockMinimo,
+      stockInicial: stockInicial,
+    );
+    _insumos = [..._insumos, insumo];
+    _historialPrecios = [
+      PrecioHistorico(
+        id: 'PH-${ahora.microsecondsSinceEpoch}',
+        idInsumo: insumo.id,
+        idProveedor: insumo.idProveedor,
+        fecha: ahora,
+        precioUnitario: costoUnitario,
+        unidad: unidad,
+        observacion: 'Precio inicial del insumo',
+      ),
+      ..._historialPrecios,
+    ];
+    _recomendacionActual = null;
+    notifyListeners();
+    return insumo;
+  }
+
+  void editarInsumo({
+    required String idInsumo,
+    required String nombre,
+    required String unidad,
+    required String nombreProveedor,
+    required double costoUnitario,
+    required double stockActual,
+    required double stockMinimo,
+  }) {
+    final actual = _buscarInsumo(idInsumo);
+    _validarDatosInsumo(
+      nombre: nombre,
+      unidad: unidad,
+      nombreProveedor: nombreProveedor,
+      costoUnitario: costoUnitario,
+      stockActual: stockActual,
+      stockMinimo: stockMinimo,
+    );
+    final unidadEnUso = unidad != actual.unidad &&
+        _menu.any(
+          (producto) => producto.receta.any(
+            (ingrediente) => ingrediente.idInsumo == idInsumo,
+          ),
+        );
+    if (unidadEnUso) {
+      throw StateError(
+        'No se puede cambiar la unidad base porque el insumo se usa en recetas.',
+      );
+    }
+
+    final costoCambio = costoUnitario != actual.costoUnitario;
+    final idProveedor = nombreProveedor.trim().toLowerCase() ==
+            actual.nombreProveedor.trim().toLowerCase()
+        ? actual.idProveedor
+        : _idProveedorParaNombre(
+            nombreProveedor.trim(),
+            ignorarIdInsumo: idInsumo,
+          );
+    final actualizado = Insumo(
+      id: actual.id,
+      nombre: nombre.trim(),
+      unidad: unidad,
+      idProveedor: idProveedor,
+      nombreProveedor: nombreProveedor.trim(),
+      costoUnitario: costoUnitario,
+      stockActual: stockActual,
+      stockMinimo: stockMinimo,
+      stockInicial: actual.stockInicial,
+    );
+    _insumos = _insumos
+        .map((insumo) => insumo.id == idInsumo ? actualizado : insumo)
+        .toList();
+    if (costoCambio) {
+      final ahora = DateTime.now();
+      _historialPrecios = [
+        PrecioHistorico(
+          id: 'PH-${ahora.microsecondsSinceEpoch}',
+          idInsumo: idInsumo,
+          idProveedor: actualizado.idProveedor,
+          fecha: ahora,
+          precioUnitario: costoUnitario,
+          unidad: unidad,
+          observacion: 'Costo actualizado desde administración',
+        ),
+        ..._historialPrecios,
+      ];
+    }
+    _recomendacionActual = null;
+    notifyListeners();
+  }
+
+  String? eliminarInsumo(String idInsumo) {
+    final insumo = _buscarInsumo(idInsumo);
+    final productosEnUso = _menu
+        .where(
+          (producto) => producto.receta.any(
+            (ingrediente) => ingrediente.idInsumo == idInsumo,
+          ),
+        )
+        .map((producto) => producto.nombre)
+        .toList();
+    if (productosEnUso.isNotEmpty) {
+      return 'No se puede eliminar ${insumo.nombre} porque se usa en: '
+          '${productosEnUso.join(', ')}.';
+    }
+    _insumos = _insumos.where((actual) => actual.id != idInsumo).toList();
+    _recomendacionActual = null;
+    notifyListeners();
+    return null;
+  }
+
+  void actualizarRecetaPlato(
+    String idProducto,
+    List<IngredienteReceta> nuevaReceta,
+  ) {
+    final producto = _buscarProducto(idProducto);
+    if (nuevaReceta.isEmpty) {
+      throw ArgumentError.value(
+        nuevaReceta,
+        'nuevaReceta',
+        'La receta debe incluir al menos un ingrediente.',
+      );
+    }
+    final idsUsados = <String>{};
+    for (final ingrediente in nuevaReceta) {
+      _buscarInsumo(ingrediente.idInsumo);
+      if (!ingrediente.cantidad.isFinite || ingrediente.cantidad <= 0) {
+        throw ArgumentError.value(
+          ingrediente.cantidad,
+          'cantidad',
+          'La cantidad de cada ingrediente debe ser positiva y finita.',
+        );
+      }
+      if (!idsUsados.add(ingrediente.idInsumo)) {
+        throw ArgumentError.value(
+          ingrediente.idInsumo,
+          'idInsumo',
+          'La receta no puede repetir un ingrediente.',
+        );
+      }
+    }
+    _menu = _menu
+        .map(
+          (actual) => actual.id == idProducto
+              ? ProductoMenu(
+                  id: producto.id,
+                  nombre: producto.nombre,
+                  nombreIngles: producto.nombreIngles,
+                  categoria: producto.categoria,
+                  areaDestino: producto.areaDestino,
+                  precioVenta: producto.precioVenta,
+                  receta: List.unmodifiable(nuevaReceta),
+                )
+              : actual,
+        )
+        .toList();
     _recomendacionActual = null;
     notifyListeners();
   }
@@ -301,46 +488,17 @@ class ControladorSilpancheria extends ChangeNotifier {
       comparacionReglaTradicional: actual.comparacionReglaTradicional,
       origen: actual.origen,
       aprobadaPorAdmin: true,
+      ventasTotalesBs: actual.ventasTotalesBs,
+      gananciasNetasBs: actual.gananciasNetasBs,
+      perdidasMermasBs: actual.perdidasMermasBs,
+      diaTope: actual.diaTope,
+      productoMejorVendido: actual.productoMejorVendido,
+      productoMenosVendido: actual.productoMenosVendido,
+      productoMayorMargen: actual.productoMayorMargen,
+      ingredienteMasCaro: actual.ingredienteMasCaro,
+      rankingProductos: actual.rankingProductos,
     );
     notifyListeners();
-  }
-
-  void ejecutarEscenarioDemoOficial() {
-    reiniciarDatosIniciales();
-    actualizarPrecioInsumo(
-      'INS-01',
-      0.0560,
-      '56.00 Bs/kg — Alza +16.67% Caso Práctico',
-    );
-    registrarPedido(
-      modalidad: 'Mesa 3',
-      idPersonalizado: 'PED-101',
-      items: const [
-        ItemPedido(idProducto: 'PROD-01', cantidad: 6, precioUnitario: 28.00),
-        ItemPedido(idProducto: 'PROD-04', cantidad: 4, precioUnitario: 10.00),
-      ],
-      estadoInicial: 'Pendiente',
-    );
-    registrarPedido(
-      modalidad: 'Para llevar',
-      idPersonalizado: 'PED-102',
-      items: const [
-        ItemPedido(idProducto: 'PROD-01', cantidad: 4, precioUnitario: 28.00),
-        ItemPedido(idProducto: 'PROD-03', cantidad: 4, precioUnitario: 22.00),
-        ItemPedido(idProducto: 'PROD-05', cantidad: 2, precioUnitario: 8.00),
-      ],
-      estadoInicial: 'En preparación',
-    );
-    registrarPedido(
-      modalidad: 'Mesa 1',
-      idPersonalizado: 'PED-103',
-      items: const [
-        ItemPedido(idProducto: 'PROD-03', cantidad: 2, precioUnitario: 22.00),
-        ItemPedido(idProducto: 'PROD-04', cantidad: 2, precioUnitario: 10.00),
-        ItemPedido(idProducto: 'PROD-05', cantidad: 2, precioUnitario: 8.00),
-      ],
-      estadoInicial: 'Listo',
-    );
   }
 
   void reiniciarDatosIniciales() {
@@ -364,6 +522,75 @@ class ControladorSilpancheria extends ChangeNotifier {
       }
     }
     throw StateError('No se encontro el producto $id en el menu.');
+  }
+
+  void _validarDatosInsumo({
+    required String nombre,
+    required String unidad,
+    required String nombreProveedor,
+    required double costoUnitario,
+    required double stockActual,
+    required double stockMinimo,
+  }) {
+    if (nombre.trim().isEmpty || nombreProveedor.trim().isEmpty) {
+      throw ArgumentError('El nombre del insumo y su proveedor son obligatorios.');
+    }
+    if (!{'g', 'ml', 'unid'}.contains(unidad)) {
+      throw ArgumentError.value(unidad, 'unidad');
+    }
+    for (final dato in [costoUnitario, stockActual, stockMinimo]) {
+      if (!dato.isFinite || dato < 0) {
+        throw ArgumentError.value(
+          dato,
+          'datoInsumo',
+          'Los costos y existencias deben ser finitos y no negativos.',
+        );
+      }
+    }
+  }
+
+  String _siguienteIdInsumo() {
+    var mayorNumero = 0;
+    final idsUsados = [
+      ..._insumos.map((insumo) => insumo.id),
+      ..._historialPrecios.map((precio) => precio.idInsumo),
+    ];
+    for (final id in idsUsados) {
+      final numero = int.tryParse(
+        RegExp(r'^INS-(\d+)$').firstMatch(id)?.group(1) ?? '',
+      );
+      if (numero != null && numero > mayorNumero) {
+        mayorNumero = numero;
+      }
+    }
+    return 'INS-${(mayorNumero + 1).toString().padLeft(2, '0')}';
+  }
+
+  String _idProveedorParaNombre(
+    String nombreProveedor, {
+    String? ignorarIdInsumo,
+  }) {
+    final nombreNormalizado = nombreProveedor.trim().toLowerCase();
+    for (final insumo in _insumos) {
+      if (insumo.id != ignorarIdInsumo &&
+          insumo.nombreProveedor.trim().toLowerCase() == nombreNormalizado) {
+        return insumo.idProveedor;
+      }
+    }
+    var mayorNumero = 0;
+    final idsProveedor = [
+      ..._insumos.map((insumo) => insumo.idProveedor),
+      ..._historialPrecios.map((precio) => precio.idProveedor),
+    ];
+    for (final idProveedor in idsProveedor) {
+      final numero = int.tryParse(
+        RegExp(r'^PROV-(\d+)$').firstMatch(idProveedor)?.group(1) ?? '',
+      );
+      if (numero != null && numero > mayorNumero) {
+        mayorNumero = numero;
+      }
+    }
+    return 'PROV-${(mayorNumero + 1).toString().padLeft(2, '0')}';
   }
 
   Insumo _copiarInsumo(

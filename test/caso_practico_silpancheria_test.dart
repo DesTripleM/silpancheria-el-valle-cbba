@@ -97,11 +97,44 @@ void main() {
     expect(segundoPedido.id, 'PED-102');
   });
 
-  test('el escenario oficial recalcula stocks, alertas, costos y márgenes', () {
+  test('el caso práctico ejecutado paso a paso conserva sus cifras oficiales', () {
     final controlador = ControladorSilpancheria();
     addTearDown(controlador.dispose);
 
-    controlador.ejecutarEscenarioDemoOficial();
+    controlador.actualizarPrecioInsumo(
+      'INS-01',
+      0.0560,
+      '56.00 Bs/kg — Alza +16.67% Caso Práctico',
+    );
+    controlador.registrarPedido(
+      modalidad: 'Mesa 3',
+      idPersonalizado: 'PED-101',
+      items: const [
+        ItemPedido(idProducto: 'PROD-01', cantidad: 6, precioUnitario: 28),
+        ItemPedido(idProducto: 'PROD-04', cantidad: 4, precioUnitario: 10),
+      ],
+      estadoInicial: 'Pendiente',
+    );
+    controlador.registrarPedido(
+      modalidad: 'Para llevar',
+      idPersonalizado: 'PED-102',
+      items: const [
+        ItemPedido(idProducto: 'PROD-01', cantidad: 4, precioUnitario: 28),
+        ItemPedido(idProducto: 'PROD-03', cantidad: 4, precioUnitario: 22),
+        ItemPedido(idProducto: 'PROD-05', cantidad: 2, precioUnitario: 8),
+      ],
+      estadoInicial: 'En preparación',
+    );
+    controlador.registrarPedido(
+      modalidad: 'Mesa 1',
+      idPersonalizado: 'PED-103',
+      items: const [
+        ItemPedido(idProducto: 'PROD-03', cantidad: 2, precioUnitario: 22),
+        ItemPedido(idProducto: 'PROD-04', cantidad: 2, precioUnitario: 10),
+        ItemPedido(idProducto: 'PROD-05', cantidad: 2, precioUnitario: 8),
+      ],
+      estadoInicial: 'Listo',
+    );
 
     final carne = controlador.insumos.firstWhere(
       (insumo) => insumo.id == 'INS-01',

@@ -6,6 +6,11 @@ import 'package:http/testing.dart';
 
 import 'package:hackaton/datos/fuentes_datos/datos_semilla_silpancheria.dart';
 import 'package:hackaton/datos/repositorios/servicio_ia_hibrido.dart';
+import 'package:hackaton/dominio/entidades/ingrediente_receta.dart';
+import 'package:hackaton/dominio/entidades/insumo.dart';
+import 'package:hackaton/dominio/entidades/merma.dart';
+import 'package:hackaton/dominio/entidades/pedido.dart';
+import 'package:hackaton/dominio/entidades/producto_menu.dart';
 import 'package:hackaton/nucleo/constantes/constantes_api.dart';
 
 void main() {
@@ -60,6 +65,9 @@ void main() {
       expect(recomendacion.titulo, 'Recomendacion de prueba');
       expect(recomendacion.origen, 'Gemini IA');
       expect(recomendacion.aprobadaPorAdmin, isFalse);
+      expect(recomendacion.rankingProductos, hasLength(5));
+      expect(recomendacion.ventasTotalesBs, greaterThan(0));
+      expect(recomendacion.diaTope, isNotEmpty);
     },
   );
 
@@ -93,6 +101,115 @@ void main() {
         'Regla Tradicional (reorden fijo sin analisis de margen ni '
         'mermas)',
       ),
+    );
+  });
+
+  test('el motor local calcula indicadores financieros y ranking', () async {
+    final cliente = MockClient(
+      (_) async => throw http.ClientException('proxy no disponible'),
+    );
+    final servicio = ServicioIaHibrido(cliente: cliente);
+    addTearDown(servicio.cerrar);
+    final insumos = [
+      const Insumo(
+        id: 'INS-01',
+        nombre: 'Harina',
+        unidad: 'g',
+        idProveedor: 'PROV-01',
+        nombreProveedor: 'Proveedor A',
+        costoUnitario: 0.5,
+        stockActual: 10,
+        stockMinimo: 2,
+      ),
+      const Insumo(
+        id: 'INS-02',
+        nombre: 'Aceite',
+        unidad: 'ml',
+        idProveedor: 'PROV-02',
+        nombreProveedor: 'Proveedor B',
+        costoUnitario: 1,
+        stockActual: 20,
+        stockMinimo: 2,
+      ),
+    ];
+    final menu = [
+      const ProductoMenu(
+        id: 'PROD-01',
+        nombre: 'Producto A',
+        nombreIngles: 'Product A',
+        categoria: 'Platos',
+        areaDestino: 'Cocina',
+        precioVenta: 10,
+        receta: [IngredienteReceta(idInsumo: 'INS-01', cantidad: 2)],
+      ),
+      const ProductoMenu(
+        id: 'PROD-02',
+        nombre: 'Producto B',
+        nombreIngles: 'Product B',
+        categoria: 'Bebidas',
+        areaDestino: 'Barra',
+        precioVenta: 5,
+        receta: [IngredienteReceta(idInsumo: 'INS-02', cantidad: 1)],
+      ),
+    ];
+
+    final recomendacion = await servicio.generarRecomendacionOperativa(
+      insumos: insumos,
+      menu: menu,
+      pedidos: [
+        Pedido(
+          id: 'PED-01',
+          fechaHora: DateTime(2025, 1, 3),
+          modalidad: 'Mesa 1',
+          items: const [
+            ItemPedido(
+              idProducto: 'PROD-01',
+              cantidad: 2,
+              precioUnitario: 10,
+            ),
+            ItemPedido(
+              idProducto: 'PROD-02',
+              cantidad: 1,
+              precioUnitario: 5,
+            ),
+          ],
+          estadoCocina: 'Listo',
+          estadoBarra: 'Listo',
+        ),
+      ],
+      mermas: [
+        RegistroMerma(
+          id: 'MER-01',
+          fecha: DateTime(2025, 1, 3),
+          idInsumo: 'INS-02',
+          nombreInsumo: 'Aceite',
+          cantidadPerdida: 2,
+          unidad: 'ml',
+          motivo: 'Derrame',
+        ),
+      ],
+      historialPrecios: const [],
+    );
+
+    expect(recomendacion.ventasTotalesBs, 25);
+    expect(recomendacion.perdidasMermasBs, 2);
+    expect(recomendacion.gananciasNetasBs, 20);
+    expect(recomendacion.diaTope, 'Viernes (25.00 Bs)');
+    expect(
+      recomendacion.productoMejorVendido,
+      'Producto A (2 unid · 20.00 Bs)',
+    );
+    expect(recomendacion.productoMenosVendido, 'Producto B (1 unid · 5.00 Bs)');
+    expect(recomendacion.productoMayorMargen, 'Producto A — 90.0%');
+    expect(recomendacion.ingredienteMasCaro, contains('Aceite — 1000.00 Bs/L'));
+    expect(recomendacion.rankingProductos, hasLength(2));
+    expect(
+      recomendacion.rankingProductos.first['nombreProducto'],
+      'Producto A',
+    );
+    expect(
+      (recomendacion.rankingProductos.first['ventasBs'] as num).toDouble(),
+      20,
     );
   });
 
