@@ -7,7 +7,11 @@ import '../../../../dominio/entidades/merma.dart';
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
 import '../../../../dominio/entidades/recomendacion_ia.dart';
+<<<<<<< HEAD
 import '../../../../dominio/entidades/tipo_consulta_offline_ia.dart';
+=======
+import '../../../../nucleo/tema/apple_icons.dart';
+>>>>>>> a171b2a (modo oscuro)
 import '../../../../nucleo/tema/tema_aplicacion.dart';
 import '../../../componentes_globales/tarjeta_seccion.dart';
 import '../../../componentes_globales/texto_bilingue.dart';
@@ -94,7 +98,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                             '${controlador.pedidos.length} pedidos registrados',
                             '${controlador.pedidos.length} orders recorded',
                           ),
-                          icono: Icons.payments_outlined,
+                          icono: AppleIcons.payments_outlined,
                           color: Theme.of(context).colorScheme.primary,
                           alPresionar: () =>
                               _mostrarHistorialVentas(context, esIngles),
@@ -115,7 +119,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                             'En o por debajo del mínimo',
                             'At or below minimum stock',
                           ),
-                          icono: Icons.warning_amber_rounded,
+                          icono: AppleIcons.warning_amber_rounded,
                           color: _insumosEnAlerta.isEmpty
                               ? PaletaSilpancheria.verdeEsmeralda
                               : PaletaSilpancheria.rojoAlerta,
@@ -137,7 +141,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                             'Calculado con costos actuales',
                             'Based on current costs',
                           ),
-                          icono: Icons.trending_up_rounded,
+                          icono: AppleIcons.trending_up_rounded,
                           color: PaletaSilpancheria.verdeEsmeralda,
                           alPresionar: () => _desplazarA(_llaveMargenes),
                           indicarAccion: true,
@@ -210,7 +214,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
         'Stock actual comparado con el nivel mínimo de reposición.',
         'Current stock compared with the minimum reorder level.',
       ),
-      icono: Icons.inventory_2_outlined,
+      icono: AppleIcons.inventory_2_outlined,
       child: Column(
         children: [
           Align(
@@ -273,7 +277,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
         'Costo directo por receta y margen bruto de cada producto.',
         'Direct recipe cost and gross margin for each menu item.',
       ),
-      icono: Icons.query_stats_rounded,
+      icono: AppleIcons.query_stats_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -576,7 +580,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
         'Análisis contextual en línea o consultas analíticas locales.',
         'Contextual online analysis or local analytical queries.',
       ),
-      icono: Icons.auto_awesome_rounded,
+      icono: AppleIcons.auto_awesome_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -590,7 +594,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.psychology_alt_rounded),
+                : const Icon(AppleIcons.psychology_alt_rounded),
             label: Text(
               TextoBilingue.mostrar(
                 esIngles,
@@ -601,10 +605,99 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
           ),
           if (controlador.asistenteIaIniciado) ...[
             const SizedBox(height: 16),
+<<<<<<< HEAD
             if (controlador.modoIaEnLinea)
               _crearChatGemini(context, esIngles, recomendacion)
             else
               _crearConsultasOffline(context, esIngles, recomendacion),
+=======
+            _DashboardInteligencia(
+              recomendacion: recomendacion,
+              esIngles: esIngles,
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Chip(
+                  avatar: const Icon(AppleIcons.auto_awesome, size: 18),
+                  label: Text(recomendacion.origen),
+                ),
+                if (recomendacion.aprobadaPorAdmin)
+                  Chip(
+                    avatar: const Icon(AppleIcons.verified_outlined, size: 18),
+                    label: Text(
+                      TextoBilingue.mostrar(
+                        esIngles,
+                        'Aprobada por administración',
+                        'Approved by administrator',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              recomendacion.titulo,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            if (ancho >= 1100)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _tarjetaTradicional(context, esIngles)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _tarjetaRecomendacion(context, recomendacion),
+                  ),
+                ],
+              )
+            else ...[
+              _tarjetaTradicional(context, esIngles),
+              const SizedBox(height: 12),
+              _tarjetaRecomendacion(context, recomendacion),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              TextoBilingue.mostrar(
+                esIngles,
+                'Análisis de impacto',
+                'Impact analysis',
+              ),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 5),
+            Text(recomendacion.analisisImpacto),
+            const SizedBox(height: 10),
+            Text(
+              TextoBilingue.mostrar(
+                esIngles,
+                'Ajuste de precios sugerido',
+                'Suggested price adjustment',
+              ),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 5),
+            Text(recomendacion.ajustePreciosSugerido),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: recomendacion.aprobadaPorAdmin
+                  ? null
+                  : controlador.aprobarRecomendacionIa,
+              icon: const Icon(AppleIcons.fact_check_outlined),
+              label: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'Aprobar y ejecutar plan de compra (Supervisión Humana)',
+                  'Approve and execute purchase plan (Human oversight)',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+>>>>>>> a171b2a (modo oscuro)
           ],
         ],
       ),
@@ -914,6 +1007,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
             ? Icons.verified_outlined
             : Icons.fact_check_outlined,
       ),
+<<<<<<< HEAD
       label: Text(
         TextoBilingue.mostrar(
           esIngles,
@@ -925,10 +1019,19 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
               : 'Approve recommendation (Human oversight)',
         ),
         textAlign: TextAlign.center,
+=======
+      icono: AppleIcons.rule_rounded,
+      color: Theme.of(context).colorScheme.outline,
+      texto: TextoBilingue.mostrar(
+        esIngles,
+        'Reorden fijo al llegar al mínimo. No anticipa el consumo de pedidos ni integra mermas y variaciones de costo al analizar el margen.',
+        'Fixed reorder at minimum stock. It does not forecast order demand or include waste and cost changes in margin analysis.',
+>>>>>>> a171b2a (modo oscuro)
       ),
     );
   }
 
+<<<<<<< HEAD
   Future<void> _enviarPreguntaChat() async {
     final pregunta = _entradaChatIa.text.trim();
     if (pregunta.isEmpty) {
@@ -936,6 +1039,26 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
     }
     _entradaChatIa.clear();
     await controlador.enviarPreguntaChatIa(pregunta);
+=======
+  Widget _tarjetaRecomendacion(
+    BuildContext context,
+    RecomendacionIa recomendacion,
+  ) {
+    return _TarjetaComparativa(
+      titulo: TextoBilingue.mostrar(
+        controlador.esIngles,
+        'Recomendación IA',
+        'AI recommendation',
+      ),
+      icono: AppleIcons.auto_awesome_rounded,
+      color: Theme.of(context).colorScheme.primary,
+      texto:
+          '${TextoBilingue.mostrar(controlador.esIngles, 'Compras', 'Purchases')}: '
+          '${recomendacion.planComprasSugerido}\n\n'
+          '${TextoBilingue.mostrar(controlador.esIngles, 'Comparación', 'Comparison')}: '
+          '${recomendacion.comparacionReglaTradicional}',
+    );
+>>>>>>> a171b2a (modo oscuro)
   }
 
   double _costoBaseAnterior(Insumo insumo) {
@@ -1300,6 +1423,7 @@ class _TarjetaKpi extends StatelessWidget {
       child: InkWell(
         onTap: alPresionar,
         child: Padding(
+<<<<<<< HEAD
           padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1326,6 +1450,33 @@ class _TarjetaKpi extends StatelessWidget {
               Text(detalle, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
+=======
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icono, color: color),
+                const SizedBox(width: 8),
+                Expanded(child: Text(titulo)),
+                if (indicarAccion)
+                  Icon(
+                    AppleIcons.arrow_forward_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              valor,
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(color: color),
+            ),
+            Text(detalle, style: Theme.of(context).textTheme.bodySmall),
+          ],
+>>>>>>> a171b2a (modo oscuro)
         ),
       ),
     );
@@ -1727,10 +1878,10 @@ class _FilaInsumo extends StatelessWidget {
     final alertaPreventiva =
         !alerta && insumo.stockActual <= insumo.stockMinimo * 1.4;
     final color = alerta
-        ? Colors.red.shade700
+        ? Theme.of(context).colorScheme.error
         : alertaPreventiva
-        ? Colors.orange.shade700
-        : Colors.green.shade700;
+        ? PaletaSilpancheria.naranjaAlerta
+        : PaletaSilpancheria.verdeEsmeralda;
     final factorProgreso = insumo.stockInicial <= 0
         ? 0.0
         : (insumo.stockActual / insumo.stockInicial).clamp(0.0, 1.0).toDouble();
@@ -1761,6 +1912,7 @@ class _FilaInsumo extends StatelessWidget {
                     ),
                   ),
                   Chip(
+<<<<<<< HEAD
                     avatar: Icon(
                       alerta
                           ? Icons.warning_rounded
@@ -1769,6 +1921,35 @@ class _FilaInsumo extends StatelessWidget {
                           : Icons.check_circle_outline_rounded,
                       size: 17,
                       color: color,
+=======
+                      avatar: Icon(
+                        alerta
+                            ? AppleIcons.warning_rounded
+                            : alertaPreventiva
+                            ? AppleIcons.trending_down_rounded
+                            : AppleIcons.check_circle_outline_rounded,
+                        size: 17,
+                        color: color,
+                      ),
+                      label: Text(
+                        TextoBilingue.mostrar(
+                          esIngles,
+                          alerta
+                              ? 'Alerta crítica'
+                              : alertaPreventiva
+                              ? 'Alerta preventiva'
+                              : 'Saludable',
+                          alerta
+                              ? 'Critical alert'
+                              : alertaPreventiva
+                              ? 'Preventive alert'
+                              : 'Healthy',
+                        ),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: color.withValues(alpha: 0.12),
+                      side: BorderSide.none,
+>>>>>>> a171b2a (modo oscuro)
                     ),
                     label: Text(
                       TextoBilingue.mostrar(
@@ -1842,7 +2023,7 @@ class _FilaInsumo extends StatelessWidget {
                   'Edit ingredient',
                 ),
                 onPressed: alEditar,
-                icon: const Icon(Icons.edit_outlined),
+                icon: const Icon(AppleIcons.edit_outlined),
               ),
               IconButton(
                 tooltip: TextoBilingue.mostrar(
@@ -1998,7 +2179,7 @@ class _DesgloseReceta extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        leading: const Icon(Icons.receipt_long_outlined),
+        leading: const Icon(AppleIcons.receipt_long_outlined),
         title: Text(
           esIngles ? producto.nombreIngles : producto.nombre,
           maxLines: 2,
@@ -2078,7 +2259,7 @@ class _FilaIngredienteReceta extends StatelessWidget {
       child: Row(
         children: [
           if (esMasCostoso) ...[
-            Icon(Icons.star_rounded, size: 18, color: color.tertiary),
+            Icon(AppleIcons.star_rounded, size: 18, color: color.tertiary),
             const SizedBox(width: 5),
           ],
           Expanded(

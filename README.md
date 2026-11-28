@@ -8,14 +8,14 @@ La solución separa las reglas que deben ser exactas y repetibles —consumo de 
 
 ```text
 lib/
-├── nucleo/          Tema Material 3, constantes y utilidades compartidas
+├── nucleo/          Tema estilo Apple (Cupertino-first híbrido, light/dark), constantes y utilidades
 ├── dominio/         Entidades y contratos Dart puros, sin dependencias de Flutter
 ├── datos/           Datos semilla oficiales e integración HTTP con el proxy
 └── presentacion/    Controlador de estado, componentes y módulos operativos
 servidor_gemini.mjs  Proxy local Node.js; conserva la clave fuera del navegador
 ```
 
-- **Núcleo:** paleta gastronómica, tema tipográfico Poppins/Inter y configuración de API.
+- **Núcleo:** paleta **Apple Health / Salud** (`systemPink` + colores por categoría + sistema Apple, `AppleHealthPalette`), iconos **SF Symbols** (`AppleIcons`/`CupertinoIcons`), fuente del sistema (SF Pro), movimiento spring estilo Apple, temas claro/oscuro y configuración de API.
 - **Dominio:** entidades de insumos, recetas, menú, pedidos, mermas e historial; el contrato de IA expresa la operación sin conocer su transporte.
 - **Datos:** catálogo inicial del caso de estudio y servicio híbrido que llama al proxy local. El proxy Node.js usa `@google/genai` para invocar Interactions API y mantiene la clave fuera del navegador.
 - **Presentación:** controlador `ChangeNotifier` y pantallas bilingües para Mesero/Caja, Cocina/Barra y Administración.

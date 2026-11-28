@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:hackaton/nucleo/tema/apple_icons.dart';
+
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
 import '../../../componentes_globales/texto_bilingue.dart';
@@ -114,7 +116,7 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
           children: [
             Row(
               children: [
-                const Icon(Icons.restaurant_menu_rounded),
+                const Icon(AppleIcons.restaurant_menu_rounded),
                 const SizedBox(width: 9),
                 Text(
                   TextoBilingue.mostrar(esIngles, 'Catálogo', 'Menu'),
@@ -164,7 +166,7 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
           children: [
             Row(
               children: [
-                const Icon(Icons.shopping_bag_outlined),
+                const Icon(AppleIcons.shopping_bag_outlined),
                 const SizedBox(width: 9),
                 Text(
                   TextoBilingue.mostrar(esIngles, 'Nuevo pedido', 'New order'),
@@ -257,7 +259,7 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _cantidades.isEmpty ? null : _enviarPedido,
-                icon: const Icon(Icons.send_rounded),
+                icon: const Icon(AppleIcons.send_rounded),
                 label: Text(
                   TextoBilingue.mostrar(
                     esIngles,
@@ -351,6 +353,41 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
   }
 }
 
+/// Foto (asset) del producto para usar como icono. `null` si no hay imagen.
+String? _assetProducto(ProductoMenu producto) {
+  switch (producto.id) {
+    case 'PROD-01':
+      return 'assets/images/silpancho_clasico_cochabambino.png';
+    case 'PROD-02':
+      return 'assets/images/silpancho_especial.png';
+    case 'PROD-03':
+      return 'assets/images/trancapecho.png';
+    case 'PROD-04':
+      return 'assets/images/jugo_de_naranja.png';
+    case 'PROD-05':
+      return 'assets/images/soda_gaseosa.png';
+    default:
+      return null;
+  }
+}
+
+/// Convierte una foto en un icono de botón Apple-style; `fallback` si no hay.
+Widget _iconoImagen(String? asset, Widget fallback) {
+  if (asset == null) return fallback;
+  return SizedBox(
+    width: 24,
+    height: 24,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    ),
+  );
+}
+
 class _TarjetaProducto extends StatelessWidget {
   const _TarjetaProducto({
     required this.producto,
@@ -371,6 +408,7 @@ class _TarjetaProducto extends StatelessWidget {
     final color = producto.categoria == 'Platos'
         ? Theme.of(context).colorScheme.primaryContainer
         : Theme.of(context).colorScheme.secondaryContainer;
+    final imagen = _assetProducto(producto);
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -379,13 +417,17 @@ class _TarjetaProducto extends StatelessWidget {
       ),
       child: Row(
         children: [
+          // Foto/icono del producto (Apple-style).
           CircleAvatar(
             backgroundColor: color,
-            child: Icon(
-              producto.categoria == 'Platos'
-                  ? Icons.dinner_dining_rounded
-                  : Icons.local_cafe_rounded,
-            ),
+            backgroundImage: imagen != null ? AssetImage(imagen) : null,
+            child: imagen != null
+                ? null
+                : Icon(
+                    producto.categoria == 'Platos'
+                        ? AppleIcons.dinner_dining_rounded
+                        : AppleIcons.local_cafe_rounded,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -425,7 +467,11 @@ class _TarjetaProducto extends StatelessWidget {
               IconButton.filledTonal(
                 tooltip: TextoBilingue.mostrar(esIngles, 'Agregar', 'Add'),
                 onPressed: alAgregar,
-                icon: const Icon(Icons.add_rounded),
+                // Imagen del producto como icono de botón; `+` si no hay foto.
+                icon: _iconoImagen(
+                  imagen,
+                  const Icon(AppleIcons.add_rounded),
+                ),
                 visualDensity: VisualDensity.compact,
               ),
               if (cantidad > 0)
@@ -437,7 +483,7 @@ class _TarjetaProducto extends StatelessWidget {
                 IconButton(
                   tooltip: TextoBilingue.mostrar(esIngles, 'Quitar', 'Remove'),
                   onPressed: alQuitar,
-                  icon: const Icon(Icons.remove_rounded),
+                  icon: const Icon(AppleIcons.remove_rounded),
                   visualDensity: VisualDensity.compact,
                 ),
             ],
@@ -478,13 +524,13 @@ class _LineaCarrito extends StatelessWidget {
           ),
           IconButton(
             onPressed: alQuitar,
-            icon: const Icon(Icons.remove_circle_outline_rounded),
+            icon: const Icon(AppleIcons.remove_circle_outline_rounded),
             visualDensity: VisualDensity.compact,
           ),
           Text('$cantidad'),
           IconButton(
             onPressed: alAgregar,
-            icon: const Icon(Icons.add_circle_outline_rounded),
+            icon: const Icon(AppleIcons.add_circle_outline_rounded),
             visualDensity: VisualDensity.compact,
           ),
           SizedBox(
@@ -519,7 +565,7 @@ class _AvisoEnvases extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.inventory_2_outlined, size: 20),
+          const Icon(AppleIcons.inventory_2_outlined, size: 20),
           const SizedBox(width: 9),
           Expanded(
             child: Text(

@@ -1,16 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hackaton/main.dart';
 import 'package:hackaton/dominio/entidades/tipo_consulta_offline_ia.dart';
 import 'package:hackaton/presentacion/modulos/administrador/pantallas/pantalla_administrador.dart';
 import 'package:hackaton/presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   testWidgets('la app navega entre perfiles y cambia el idioma', (
     tester,
   ) async {

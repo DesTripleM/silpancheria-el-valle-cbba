@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hackaton/dominio/entidades/pedido.dart';
 import 'package:hackaton/dominio/entidades/producto_menu.dart';
 import 'package:hackaton/dominio/entidades/tipo_consulta_offline_ia.dart';
@@ -8,10 +7,6 @@ import 'package:hackaton/main.dart';
 import 'package:hackaton/presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   test('los costos base oficiales de platos se calculan correctamente', () {
     final controlador = ControladorSilpancheria();
     addTearDown(controlador.dispose);

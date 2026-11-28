@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:hackaton/nucleo/tema/apple_icons.dart';
+
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
 import '../../../componentes_globales/texto_bilingue.dart';
@@ -115,8 +117,8 @@ class _PanelArea extends StatelessWidget {
                   foregroundColor: color,
                   child: Icon(
                     esCocina
-                        ? Icons.soup_kitchen_rounded
-                        : Icons.local_bar_rounded,
+                        ? AppleIcons.soup_kitchen_rounded
+                        : AppleIcons.local_bar_rounded,
                   ),
                 ),
                 const SizedBox(width: 11),
@@ -300,7 +302,7 @@ class _TarjetaPedidoArea extends StatelessWidget {
                                     right: 7,
                                   ),
                                   child: Icon(
-                                    Icons.circle,
+                                    AppleIcons.circle,
                                     size: 6,
                                     color: color.withValues(alpha: 0.8),
                                   ),
@@ -346,7 +348,7 @@ class _TarjetaPedidoArea extends StatelessWidget {
                       siguienteEstado,
                     ),
               icon: Icon(
-                estaListo ? Icons.check_circle_outline : Icons.arrow_forward,
+                estaListo ? AppleIcons.check_circle_outline : AppleIcons.arrow_forward,
               ),
               label: Text(
                 siguienteEstado == null
@@ -431,7 +433,7 @@ class _EstadoVacio extends StatelessWidget {
         child: Column(
           children: [
             Icon(
-              Icons.task_alt_rounded,
+              AppleIcons.task_alt_rounded,
               size: 38,
               color: Theme.of(context).colorScheme.secondary,
             ),
