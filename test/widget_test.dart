@@ -16,7 +16,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AplicacionSilpancheria());
+    await tester.pumpWidget(const AplicacionPrincipal());
     await tester.pumpAndSettle();
 
     expect(find.text('Silpanchería El Valle — Cochabamba'), findsOneWidget);
@@ -40,7 +40,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AplicacionSilpancheria());
+    await tester.pumpWidget(const AplicacionPrincipal());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Demo Caso Práctico'));
     await tester.pumpAndSettle();

@@ -8,18 +8,17 @@ import 'presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.
 import 'presentacion/modulos/mesero_caja/pantallas/pantalla_mesero_caja.dart';
 
 void main() {
-  runApp(const AplicacionSilpancheria());
+  runApp(const AplicacionPrincipal());
 }
 
-class AplicacionSilpancheria extends StatefulWidget {
-  const AplicacionSilpancheria({super.key});
+class AplicacionPrincipal extends StatefulWidget {
+  const AplicacionPrincipal({super.key});
 
   @override
-  State<AplicacionSilpancheria> createState() =>
-      _EstadoAplicacionSilpancheria();
+  State<AplicacionPrincipal> createState() => _EstadoAplicacionPrincipal();
 }
 
-class _EstadoAplicacionSilpancheria extends State<AplicacionSilpancheria> {
+class _EstadoAplicacionPrincipal extends State<AplicacionPrincipal> {
   late final ControladorSilpancheria _controlador;
 
   @override
