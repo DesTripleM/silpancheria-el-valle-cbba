@@ -1,6 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hackaton/dominio/contratos/contrato_ia.dart';
 import 'package:hackaton/dominio/entidades/ingrediente_receta.dart';
+import 'package:hackaton/dominio/entidades/insumo.dart';
+import 'package:hackaton/dominio/entidades/mensaje_chat_ia.dart';
+import 'package:hackaton/dominio/entidades/merma.dart';
 import 'package:hackaton/dominio/entidades/pedido.dart';
+import 'package:hackaton/dominio/entidades/precio_historico.dart';
+import 'package:hackaton/dominio/entidades/producto_menu.dart';
+import 'package:hackaton/dominio/entidades/recomendacion_ia.dart';
+import 'package:hackaton/dominio/entidades/tipo_consulta_offline_ia.dart';
 import 'package:hackaton/presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.dart';
 
 void main() {
@@ -167,7 +175,107 @@ void main() {
     expect(controlador.pedidos.first.estadoCocina, 'En preparación');
     expect(controlador.pedidos.first.estadoBarra, 'Pendiente');
   });
+
+  test(
+    'el controlador inicia chat Gemini y cambia a consultas offline si falla',
+    () async {
+      final servicio = _ServicioIaPrueba();
+      final controlador = ControladorSilpancheria(servicioIa: servicio);
+      addTearDown(controlador.dispose);
+
+      await controlador.consultarInteligenciaArtificial();
+      expect(controlador.modoIaEnLinea, isTrue);
+      expect(
+        controlador.mensajesChatIa.single.contenido,
+        contains('Diagnóstico inicial'),
+      );
+
+      await controlador.enviarPreguntaChatIa('¿Qué proveedor debo revisar?');
+      expect(controlador.mensajesChatIa, hasLength(3));
+      expect(
+        controlador.mensajesChatIa[1].remitente,
+        RemitenteMensajeIa.administrador,
+      );
+      expect(controlador.mensajesChatIa.last.contenido, 'Respuesta de Gemini');
+
+      servicio.fallarChat = true;
+      await controlador.enviarPreguntaChatIa('¿Y si cambia el precio?');
+      expect(controlador.modoIaEnLinea, isFalse);
+      expect(controlador.mensajeEstadoIa, contains('conexión de prueba'));
+
+      controlador.consultarAnalisisOffline(TipoConsultaOfflineIa.historia);
+      expect(controlador.respuestaOffline, contains('respuesta offline'));
+    },
+  );
 }
 
 double _stock(ControladorSilpancheria controlador, String id) =>
     controlador.insumos.firstWhere((insumo) => insumo.id == id).stockActual;
+
+class _ServicioIaPrueba implements ServicioInteligenciaArtificial {
+  bool fallarChat = false;
+
+  RecomendacionIa _crearRecomendacion(String origen) => RecomendacionIa(
+    titulo: 'Diagnóstico inicial',
+    analisisImpacto: 'Diagnóstico inicial contextualizado.',
+    planComprasSugerido: 'Revisar el inventario.',
+    ajustePreciosSugerido: 'Sin cambios.',
+    comparacionReglaTradicional: '',
+    origen: origen,
+    aprobadaPorAdmin: false,
+    ventasTotalesBs: 0,
+    gananciasNetasBs: 0,
+    perdidasMermasBs: 0,
+    diaTope: 'Sin ventas',
+    productoMejorVendido: 'Sin ventas',
+    productoMenosVendido: 'Sin ventas',
+    productoMayorMargen: 'Menú',
+    ingredienteMasCaro: 'Sin insumos',
+    insumoMayorMerma: 'Sin mermas',
+    rankingProductos: const [],
+  );
+
+  @override
+  Future<RecomendacionIa> generarRecomendacionOperativa({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) async => _crearRecomendacion('Gemini IA');
+
+  @override
+  Future<String> responderEnChat({
+    required String pregunta,
+    required List<MensajeChatIa> historial,
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) async {
+    if (fallarChat) {
+      throw const FalloServicioIa('Se perdió la conexión de prueba.');
+    }
+    return 'Respuesta de Gemini';
+  }
+
+  @override
+  String generarConsultaOffline({
+    required TipoConsultaOfflineIa consulta,
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) => 'respuesta offline: ${consulta.name}';
+
+  @override
+  RecomendacionIa generarRecomendacionOffline({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) => _crearRecomendacion('Motor Local Offline');
+}

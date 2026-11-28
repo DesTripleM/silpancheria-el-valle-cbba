@@ -374,37 +374,5 @@ class DatosSemillaSilpancheria {
     ),
   ];
 
-  static List<Pedido> obtenerPedidosPrevios() => [
-    Pedido(
-      id: 'PED-098',
-      fechaHora: DateTime(2026, 11, 27, 13, 10),
-      modalidad: 'Mesa 2',
-      items: const [
-        ItemPedido(idProducto: 'PROD-01', cantidad: 2, precioUnitario: 28.00),
-        ItemPedido(idProducto: 'PROD-04', cantidad: 2, precioUnitario: 10.00),
-      ],
-      estadoCocina: 'Entregado',
-      estadoBarra: 'Entregado',
-    ),
-    Pedido(
-      id: 'PED-099',
-      fechaHora: DateTime(2026, 11, 27, 13, 25),
-      modalidad: 'Para llevar',
-      items: const [
-        ItemPedido(idProducto: 'PROD-02', cantidad: 2, precioUnitario: 35.00),
-      ],
-      estadoCocina: 'Entregado',
-      estadoBarra: 'Entregado',
-    ),
-    Pedido(
-      id: 'PED-100',
-      fechaHora: DateTime(2026, 11, 27, 13, 40),
-      modalidad: 'Mesa 4',
-      items: const [
-        ItemPedido(idProducto: 'PROD-03', cantidad: 3, precioUnitario: 22.00),
-      ],
-      estadoCocina: 'Entregado',
-      estadoBarra: 'Entregado',
-    ),
-  ];
+  static List<Pedido> obtenerPedidosPrevios() => [];
 }

@@ -5,11 +5,13 @@ import '../../../../datos/repositorios/servicio_ia_hibrido.dart';
 import '../../../../dominio/contratos/contrato_ia.dart';
 import '../../../../dominio/entidades/ingrediente_receta.dart';
 import '../../../../dominio/entidades/insumo.dart';
+import '../../../../dominio/entidades/mensaje_chat_ia.dart';
 import '../../../../dominio/entidades/merma.dart';
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/precio_historico.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
 import '../../../../dominio/entidades/recomendacion_ia.dart';
+import '../../../../dominio/entidades/tipo_consulta_offline_ia.dart';
 
 class ControladorSilpancheria extends ChangeNotifier {
   ControladorSilpancheria({ServicioInteligenciaArtificial? servicioIa})
@@ -27,8 +29,15 @@ class ControladorSilpancheria extends ChangeNotifier {
   List<RegistroMerma> _mermas = [];
   List<PrecioHistorico> _historialPrecios = [];
   RecomendacionIa? _recomendacionActual;
+  List<MensajeChatIa> _mensajesChatIa = [];
   bool _cargandoIa = false;
+  bool _asistenteIaIniciado = false;
+  bool _modoIaEnLinea = false;
   bool _esIngles = false;
+  int _revisionDatos = 0;
+  TipoConsultaOfflineIa? _consultaOfflineActual;
+  String? _respuestaOffline;
+  String? _mensajeEstadoIa;
 
   List<Insumo> get insumos => List.unmodifiable(_insumos);
   List<ProductoMenu> get menu => List.unmodifiable(_menu);
@@ -37,7 +46,13 @@ class ControladorSilpancheria extends ChangeNotifier {
   List<PrecioHistorico> get historialPrecios =>
       List.unmodifiable(_historialPrecios);
   RecomendacionIa? get recomendacionActual => _recomendacionActual;
+  List<MensajeChatIa> get mensajesChatIa => List.unmodifiable(_mensajesChatIa);
   bool get cargandoIa => _cargandoIa;
+  bool get asistenteIaIniciado => _asistenteIaIniciado;
+  bool get modoIaEnLinea => _modoIaEnLinea;
+  TipoConsultaOfflineIa? get consultaOfflineActual => _consultaOfflineActual;
+  String? get respuestaOffline => _respuestaOffline;
+  String? get mensajeEstadoIa => _mensajeEstadoIa;
   bool get esIngles => _esIngles;
 
   @override
@@ -112,8 +127,58 @@ class ControladorSilpancheria extends ChangeNotifier {
       ),
       ..._historialPrecios,
     ];
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
+  }
+
+  String? registrarMerma({
+    required String idInsumo,
+    required double cantidadPerdida,
+    required String motivo,
+  }) {
+    if (!cantidadPerdida.isFinite || cantidadPerdida <= 0) {
+      return 'La cantidad perdida debe ser mayor que cero.';
+    }
+    if (motivo.trim().isEmpty) {
+      return 'El motivo de la merma es obligatorio.';
+    }
+    final indiceInsumo = _insumos.indexWhere((insumo) => insumo.id == idInsumo);
+    if (indiceInsumo < 0) {
+      return 'No se encontro el insumo $idInsumo.';
+    }
+    final insumo = _insumos[indiceInsumo];
+    if (cantidadPerdida > insumo.stockActual) {
+      return 'Stock insuficiente de ${insumo.nombre}: disponible '
+          '${_formatearCantidad(insumo.stockActual)} ${insumo.unidad}, '
+          'perdido ${_formatearCantidad(cantidadPerdida)} ${insumo.unidad}.';
+    }
+
+    final ahora = DateTime.now();
+    _insumos = [
+      for (final actual in _insumos)
+        if (actual.id == idInsumo)
+          _copiarInsumo(
+            actual,
+            stockActual: actual.stockActual - cantidadPerdida,
+          )
+        else
+          actual,
+    ];
+    _mermas = [
+      RegistroMerma(
+        id: _siguienteIdMerma(),
+        fecha: ahora,
+        idInsumo: insumo.id,
+        nombreInsumo: insumo.nombre,
+        cantidadPerdida: cantidadPerdida,
+        unidad: insumo.unidad,
+        motivo: motivo.trim(),
+      ),
+      ..._mermas,
+    ];
+    _limpiarEstadoIa();
+    notifyListeners();
+    return null;
   }
 
   Insumo agregarInsumo({
@@ -157,7 +222,7 @@ class ControladorSilpancheria extends ChangeNotifier {
       ),
       ..._historialPrecios,
     ];
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
     return insumo;
   }
@@ -180,7 +245,8 @@ class ControladorSilpancheria extends ChangeNotifier {
       stockActual: stockActual,
       stockMinimo: stockMinimo,
     );
-    final unidadEnUso = unidad != actual.unidad &&
+    final unidadEnUso =
+        unidad != actual.unidad &&
         _menu.any(
           (producto) => producto.receta.any(
             (ingrediente) => ingrediente.idInsumo == idInsumo,
@@ -193,7 +259,8 @@ class ControladorSilpancheria extends ChangeNotifier {
     }
 
     final costoCambio = costoUnitario != actual.costoUnitario;
-    final idProveedor = nombreProveedor.trim().toLowerCase() ==
+    final idProveedor =
+        nombreProveedor.trim().toLowerCase() ==
             actual.nombreProveedor.trim().toLowerCase()
         ? actual.idProveedor
         : _idProveedorParaNombre(
@@ -229,7 +296,7 @@ class ControladorSilpancheria extends ChangeNotifier {
         ..._historialPrecios,
       ];
     }
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
   }
 
@@ -248,7 +315,7 @@ class ControladorSilpancheria extends ChangeNotifier {
           '${productosEnUso.join(', ')}.';
     }
     _insumos = _insumos.where((actual) => actual.id != idInsumo).toList();
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
     return null;
   }
@@ -298,7 +365,7 @@ class ControladorSilpancheria extends ChangeNotifier {
               : actual,
         )
         .toList();
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
   }
 
@@ -355,7 +422,7 @@ class ControladorSilpancheria extends ChangeNotifier {
         )
         .toList();
     _pedidos = [pedido, ..._pedidos];
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     notifyListeners();
     return pedido;
   }
@@ -406,15 +473,18 @@ class ControladorSilpancheria extends ChangeNotifier {
   }
 
   String? _mensajeStockInsuficiente(Map<String, double> consumoPorInsumo) {
-    final insuficientes = _insumos.where((insumo) {
-      return (consumoPorInsumo[insumo.id] ?? 0) > insumo.stockActual;
-    }).map((insumo) {
-      final requerido = consumoPorInsumo[insumo.id]!;
-      return 'Stock insuficiente de ${insumo.nombre}: '
-          'disponible ${_formatearCantidad(insumo.stockActual)} '
-          '${insumo.unidad}, requerido ${_formatearCantidad(requerido)} '
-          '${insumo.unidad}';
-    }).toList();
+    final insuficientes = _insumos
+        .where((insumo) {
+          return (consumoPorInsumo[insumo.id] ?? 0) > insumo.stockActual;
+        })
+        .map((insumo) {
+          final requerido = consumoPorInsumo[insumo.id]!;
+          return 'Stock insuficiente de ${insumo.nombre}: '
+              'disponible ${_formatearCantidad(insumo.stockActual)} '
+              '${insumo.unidad}, requerido ${_formatearCantidad(requerido)} '
+              '${insumo.unidad}';
+        })
+        .toList();
     return insuficientes.isEmpty ? null : insuficientes.join('\n');
   }
 
@@ -422,7 +492,9 @@ class ControladorSilpancheria extends ChangeNotifier {
     if (cantidad == cantidad.roundToDouble()) {
       return cantidad.toStringAsFixed(0);
     }
-    return cantidad.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')
+    return cantidad
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
         .replaceFirst(RegExp(r'\.$'), '');
   }
 
@@ -455,21 +527,120 @@ class ControladorSilpancheria extends ChangeNotifier {
     if (_cargandoIa) {
       return;
     }
+    final revision = _revisionDatos;
     _cargandoIa = true;
+    _asistenteIaIniciado = false;
+    _modoIaEnLinea = false;
+    _mensajesChatIa = [];
+    _consultaOfflineActual = null;
+    _respuestaOffline = null;
+    _mensajeEstadoIa = null;
     notifyListeners();
     try {
-      _recomendacionActual = await _servicioIa.generarRecomendacionOperativa(
+      final recomendacion = await _servicioIa.generarRecomendacionOperativa(
         insumos: insumos,
         menu: menu,
         pedidos: pedidos,
         mermas: mermas,
         historialPrecios: historialPrecios,
       );
+      if (revision != _revisionDatos) {
+        return;
+      }
+      _recomendacionActual = recomendacion;
+      _asistenteIaIniciado = true;
+      _modoIaEnLinea = recomendacion.origen == 'Gemini IA';
+      if (_modoIaEnLinea) {
+        _mensajesChatIa = [
+          MensajeChatIa(
+            remitente: RemitenteMensajeIa.asistente,
+            contenido: _crearDiagnosticoInicial(recomendacion),
+          ),
+        ];
+      } else {
+        _mensajeEstadoIa =
+            'Gemini no está disponible o no tiene una clave válida. '
+            'Puedes continuar con las tres consultas analíticas offline.';
+      }
       notifyListeners();
     } finally {
       _cargandoIa = false;
       notifyListeners();
     }
+  }
+
+  Future<void> enviarPreguntaChatIa(String pregunta) async {
+    final texto = pregunta.trim();
+    if (texto.isEmpty || _cargandoIa) {
+      return;
+    }
+    if (!_modoIaEnLinea) {
+      throw StateError('El chat en línea no está disponible.');
+    }
+    final revision = _revisionDatos;
+    final historial = List<MensajeChatIa>.unmodifiable(_mensajesChatIa);
+    _mensajesChatIa = [
+      ..._mensajesChatIa,
+      MensajeChatIa(
+        remitente: RemitenteMensajeIa.administrador,
+        contenido: texto,
+      ),
+    ];
+    _cargandoIa = true;
+    _mensajeEstadoIa = null;
+    notifyListeners();
+    try {
+      final respuesta = await _servicioIa.responderEnChat(
+        pregunta: texto,
+        historial: historial,
+        insumos: insumos,
+        menu: menu,
+        pedidos: pedidos,
+        mermas: mermas,
+        historialPrecios: historialPrecios,
+      );
+      if (revision != _revisionDatos) {
+        return;
+      }
+      _mensajesChatIa = [
+        ..._mensajesChatIa,
+        MensajeChatIa(
+          remitente: RemitenteMensajeIa.asistente,
+          contenido: respuesta,
+        ),
+      ];
+    } on FalloServicioIa catch (error) {
+      if (revision == _revisionDatos) {
+        _modoIaEnLinea = false;
+        _mensajeEstadoIa =
+            '${error.mensaje} Las consultas locales siguen disponibles.';
+      }
+    } finally {
+      _cargandoIa = false;
+      notifyListeners();
+    }
+  }
+
+  void consultarAnalisisOffline(TipoConsultaOfflineIa consulta) {
+    _asistenteIaIniciado = true;
+    _modoIaEnLinea = false;
+    _recomendacionActual ??= _servicioIa.generarRecomendacionOffline(
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
+    );
+    _consultaOfflineActual = consulta;
+    _respuestaOffline = _servicioIa.generarConsultaOffline(
+      consulta: consulta,
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
+    );
+    notifyListeners();
   }
 
   void aprobarRecomendacionIa() {
@@ -496,6 +667,7 @@ class ControladorSilpancheria extends ChangeNotifier {
       productoMenosVendido: actual.productoMenosVendido,
       productoMayorMargen: actual.productoMayorMargen,
       ingredienteMasCaro: actual.ingredienteMasCaro,
+      insumoMayorMerma: actual.insumoMayorMerma,
       rankingProductos: actual.rankingProductos,
     );
     notifyListeners();
@@ -533,7 +705,9 @@ class ControladorSilpancheria extends ChangeNotifier {
     required double stockMinimo,
   }) {
     if (nombre.trim().isEmpty || nombreProveedor.trim().isEmpty) {
-      throw ArgumentError('El nombre del insumo y su proveedor son obligatorios.');
+      throw ArgumentError(
+        'El nombre del insumo y su proveedor son obligatorios.',
+      );
     }
     if (!{'g', 'ml', 'unid'}.contains(unidad)) {
       throw ArgumentError.value(unidad, 'unidad');
@@ -564,6 +738,19 @@ class ControladorSilpancheria extends ChangeNotifier {
       }
     }
     return 'INS-${(mayorNumero + 1).toString().padLeft(2, '0')}';
+  }
+
+  String _siguienteIdMerma() {
+    var mayorNumero = 0;
+    for (final merma in _mermas) {
+      final numero = int.tryParse(
+        RegExp(r'^MER-(\d+)$').firstMatch(merma.id)?.group(1) ?? '',
+      );
+      if (numero != null && numero > mayorNumero) {
+        mayorNumero = numero;
+      }
+    }
+    return 'MER-${(mayorNumero + 1).toString().padLeft(2, '0')}';
   }
 
   String _idProveedorParaNombre(
@@ -618,7 +805,28 @@ class ControladorSilpancheria extends ChangeNotifier {
     _mermas = DatosSemillaSilpancheria.obtenerMermasIniciales();
     _historialPrecios =
         DatosSemillaSilpancheria.obtenerHistorialPreciosInicial();
-    _recomendacionActual = null;
+    _limpiarEstadoIa();
     _cargandoIa = false;
+  }
+
+  void _limpiarEstadoIa() {
+    _revisionDatos++;
+    _recomendacionActual = null;
+    _mensajesChatIa = [];
+    _asistenteIaIniciado = false;
+    _modoIaEnLinea = false;
+    _consultaOfflineActual = null;
+    _respuestaOffline = null;
+    _mensajeEstadoIa = null;
+  }
+
+  String _crearDiagnosticoInicial(RecomendacionIa recomendacion) {
+    return [
+      recomendacion.titulo,
+      recomendacion.analisisImpacto,
+      'Plan de acción: ${recomendacion.planComprasSugerido}',
+      if (recomendacion.ajustePreciosSugerido.trim().isNotEmpty)
+        'Ajustes de precio sugeridos: ${recomendacion.ajustePreciosSugerido}',
+    ].join('\n\n');
   }
 }

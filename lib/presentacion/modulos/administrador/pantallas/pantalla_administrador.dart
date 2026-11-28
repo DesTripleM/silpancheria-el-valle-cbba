@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../dominio/entidades/ingrediente_receta.dart';
 import '../../../../dominio/entidades/insumo.dart';
+import '../../../../dominio/entidades/mensaje_chat_ia.dart';
+import '../../../../dominio/entidades/merma.dart';
 import '../../../../dominio/entidades/pedido.dart';
 import '../../../../dominio/entidades/producto_menu.dart';
 import '../../../../dominio/entidades/recomendacion_ia.dart';
+import '../../../../dominio/entidades/tipo_consulta_offline_ia.dart';
 import '../../../../nucleo/tema/tema_aplicacion.dart';
 import '../../../componentes_globales/tarjeta_seccion.dart';
 import '../../../componentes_globales/texto_bilingue.dart';
@@ -21,6 +24,7 @@ class PantallaAdministrador extends StatefulWidget {
 
 class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
   final ScrollController _controlDesplazamiento = ScrollController();
+  final TextEditingController _entradaChatIa = TextEditingController();
   final GlobalKey _llaveInsumos = GlobalKey();
   final GlobalKey _llaveMargenes = GlobalKey();
 
@@ -29,6 +33,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
   @override
   void dispose() {
     _controlDesplazamiento.dispose();
+    _entradaChatIa.dispose();
     super.dispose();
   }
 
@@ -91,10 +96,8 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                           ),
                           icono: Icons.payments_outlined,
                           color: Theme.of(context).colorScheme.primary,
-                          alPresionar: () => _mostrarHistorialVentas(
-                            context,
-                            esIngles,
-                          ),
+                          alPresionar: () =>
+                              _mostrarHistorialVentas(context, esIngles),
                           indicarAccion: true,
                         ),
                       ),
@@ -143,11 +146,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  _crearSeccionInsumos(
-                    context,
-                    esIngles,
-                    key: _llaveInsumos,
-                  ),
+                  _crearSeccionInsumos(context, esIngles, key: _llaveInsumos),
                   const SizedBox(height: 18),
                   _crearSeccionMargenes(
                     context,
@@ -156,7 +155,9 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                     key: _llaveMargenes,
                   ),
                   const SizedBox(height: 18),
-                  _crearSeccionIa(context, esIngles, ancho),
+                  _crearSeccionMermas(context, esIngles),
+                  const SizedBox(height: 18),
+                  _crearSeccionIa(context, esIngles),
                 ],
               ),
             ),
@@ -236,13 +237,6 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                 costoAnterior: _costoBaseAnterior(insumo),
                 alEditar: () => _abrirDialogoInsumo(context, insumo: insumo),
                 alEliminar: () => _confirmarEliminarInsumo(context, insumo),
-                alAplicarAlza: insumo.id == 'INS-01'
-                    ? () => controlador.actualizarPrecioInsumo(
-                        insumo.id,
-                        0.0560,
-                        '56.00 Bs/kg — Alza +16.67% Caso Práctico',
-                      )
-                    : null,
               ),
             ),
           ),
@@ -398,18 +392,189 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
     );
   }
 
-  Widget _crearSeccionIa(BuildContext context, bool esIngles, double ancho) {
+  Widget _crearSeccionMermas(BuildContext context, bool esIngles) {
+    final mermas = controlador.mermas;
+    final totalConocido = mermas.fold<double>(
+      0,
+      (total, merma) =>
+          total + merma.cantidadPerdida * (_costoActualMerma(merma) ?? 0),
+    );
+    final mermasSinCosto = mermas
+        .where((merma) => _costoActualMerma(merma) == null)
+        .toList();
+    return TarjetaSeccion(
+      titulo: TextoBilingue.mostrar(
+        esIngles,
+        'Control de Mermas y Desperdicios',
+        'Waste and Spoilage Control',
+      ),
+      subtitulo: TextoBilingue.mostrar(
+        esIngles,
+        'Registra pérdidas de inventario y monitorea su impacto financiero.',
+        'Record inventory losses and monitor their financial impact.',
+      ),
+      icono: Icons.delete_sweep_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.trending_down_rounded,
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      TextoBilingue.mostrar(
+                        esIngles,
+                        'Pérdida acumulada por mermas',
+                        'Accumulated waste losses',
+                      ),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  Text(
+                    'Bs ${totalConocido.toStringAsFixed(2)}',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (mermasSinCosto.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'No hay costo actual o histórico para: '
+                      '${mermasSinCosto.map((merma) => merma.nombreInsumo).join(', ')}.',
+                  'No current or historical cost is available for: '
+                      '${mermasSinCosto.map((merma) => merma.nombreInsumo).join(', ')}.',
+                ),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: () => _abrirDialogoMerma(context),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  '+ Registrar Merma',
+                  '+ Record Waste',
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (mermas.isEmpty)
+            Text(
+              TextoBilingue.mostrar(
+                esIngles,
+                'Todavía no hay mermas registradas.',
+                'No waste has been recorded yet.',
+              ),
+            )
+          else
+            ...mermas.map((merma) {
+              final costo = _costoActualMerma(merma);
+              final perdida = costo == null
+                  ? null
+                  : merma.cantidadPerdida * costo;
+              return Card(
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.warning_amber_rounded),
+                  title: Text(
+                    '${merma.id} · ${_formatearFecha(merma.fecha)} · '
+                    '${merma.nombreInsumo}',
+                  ),
+                  subtitle: Text(
+                    '${_formatearCantidadMerma(merma.cantidadPerdida)} '
+                    '${merma.unidad} · ${merma.motivo}',
+                  ),
+                  trailing: Text(
+                    perdida == null ? '—' : 'Bs ${perdida.toStringAsFixed(2)}',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  double? _costoActualMerma(RegistroMerma merma) {
+    for (final insumo in controlador.insumos) {
+      if (insumo.id == merma.idInsumo) {
+        return insumo.costoUnitario;
+      }
+    }
+    final precios =
+        controlador.historialPrecios
+            .where((precio) => precio.idInsumo == merma.idInsumo)
+            .toList()
+          ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    return precios.isEmpty ? null : precios.first.precioUnitario;
+  }
+
+  Future<void> _abrirDialogoMerma(BuildContext context) async {
+    final datos = await showDialog<_DatosMerma>(
+      context: context,
+      builder: (context) => _DialogoMerma(
+        insumos: controlador.insumos,
+        esIngles: controlador.esIngles,
+      ),
+    );
+    if (datos == null || !context.mounted) {
+      return;
+    }
+    final error = controlador.registrarMerma(
+      idInsumo: datos.idInsumo,
+      cantidadPerdida: datos.cantidadPerdida,
+      motivo: datos.motivo,
+    );
+    if (error != null) {
+      _mostrarSnackBar(context, error, esError: true);
+      return;
+    }
+    _mostrarSnackBar(
+      context,
+      TextoBilingue.mostrar(
+        controlador.esIngles,
+        'Merma ${controlador.mermas.first.id} registrada.',
+        'Waste ${controlador.mermas.first.id} recorded.',
+      ),
+    );
+  }
+
+  Widget _crearSeccionIa(BuildContext context, bool esIngles) {
     final recomendacion = controlador.recomendacionActual;
     return TarjetaSeccion(
       titulo: TextoBilingue.mostrar(
         esIngles,
-        'Asistente IA de decisiones · 25 pts',
-        'AI decision assistant · 25 pts',
+        'Asistente IA de Decisiones',
+        'AI Decision Assistant',
       ),
       subtitulo: TextoBilingue.mostrar(
         esIngles,
-        'La recomendación requiere aprobación del administrador.',
-        'Recommendations require administrator approval.',
+        'Análisis contextual en línea o consultas analíticas locales.',
+        'Contextual online analysis or local analytical queries.',
       ),
       icono: Icons.auto_awesome_rounded,
       child: Column(
@@ -434,135 +599,343 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
               ),
             ),
           ),
-          if (recomendacion != null) ...[
+          if (controlador.asistenteIaIniciado) ...[
             const SizedBox(height: 16),
-            _DashboardInteligencia(
-              recomendacion: recomendacion,
-              esIngles: esIngles,
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Chip(
-                  avatar: const Icon(Icons.auto_awesome, size: 18),
-                  label: Text(recomendacion.origen),
-                ),
-                if (recomendacion.aprobadaPorAdmin)
-                  Chip(
-                    avatar: const Icon(Icons.verified_outlined, size: 18),
-                    label: Text(
-                      TextoBilingue.mostrar(
-                        esIngles,
-                        'Aprobada por administración',
-                        'Approved by administrator',
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              recomendacion.titulo,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            if (ancho >= 1100)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _tarjetaTradicional(context, esIngles)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _tarjetaRecomendacion(context, recomendacion),
-                  ),
-                ],
-              )
-            else ...[
-              _tarjetaTradicional(context, esIngles),
-              const SizedBox(height: 12),
-              _tarjetaRecomendacion(context, recomendacion),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              TextoBilingue.mostrar(
-                esIngles,
-                'Análisis de impacto',
-                'Impact analysis',
-              ),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 5),
-            Text(recomendacion.analisisImpacto),
-            const SizedBox(height: 10),
-            Text(
-              TextoBilingue.mostrar(
-                esIngles,
-                'Ajuste de precios sugerido',
-                'Suggested price adjustment',
-              ),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 5),
-            Text(recomendacion.ajustePreciosSugerido),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: recomendacion.aprobadaPorAdmin
-                  ? null
-                  : controlador.aprobarRecomendacionIa,
-              icon: const Icon(Icons.fact_check_outlined),
-              label: Text(
-                TextoBilingue.mostrar(
-                  esIngles,
-                  'Aprobar y ejecutar plan de compra (Supervisión Humana)',
-                  'Approve and execute purchase plan (Human oversight)',
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
+            if (controlador.modoIaEnLinea)
+              _crearChatGemini(context, esIngles, recomendacion)
+            else
+              _crearConsultasOffline(context, esIngles, recomendacion),
           ],
         ],
       ),
     );
   }
 
-  Widget _tarjetaTradicional(BuildContext context, bool esIngles) {
-    return _TarjetaComparativa(
-      titulo: TextoBilingue.mostrar(
-        esIngles,
-        'Método tradicional',
-        'Traditional method',
+  Widget _crearChatGemini(
+    BuildContext context,
+    bool esIngles,
+    RecomendacionIa? recomendacion,
+  ) {
+    final mensajes = controlador.mensajesChatIa;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.cloud_done_rounded, color: Colors.green.shade700),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'Chat en línea · Gemini 4 Hydrogen',
+                  'Online chat · Gemini 4 Hydrogen',
+                ),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (recomendacion != null)
+          Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              leading: Icon(
+                Icons.delete_sweep_outlined,
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
+              title: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'Impacto actual de mermas',
+                  'Current waste impact',
+                ),
+              ),
+              subtitle: Text(
+                '${TextoBilingue.mostrar(esIngles, 'Pérdidas por merma', 'Waste losses')}: '
+                'Bs ${recomendacion.perdidasMermasBs.toStringAsFixed(2)}\n'
+                '${TextoBilingue.mostrar(esIngles, 'Insumo con mayor merma', 'Ingredient with most waste')}: '
+                '${recomendacion.insumoMayorMerma}',
+              ),
+            ),
+          ),
+        Container(
+          height: 340,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+          child: ListView.builder(
+            reverse: true,
+            itemCount: mensajes.length,
+            itemBuilder: (context, indice) {
+              final mensaje = mensajes[mensajes.length - indice - 1];
+              final esAdministrador =
+                  mensaje.remitente == RemitenteMensajeIa.administrador;
+              return Align(
+                alignment: esAdministrador
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+                  ),
+                  margin: const EdgeInsets.symmetric(vertical: 5),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: esAdministrador
+                        ? Theme.of(context).colorScheme.primaryContainer
+                        : Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(mensaje.contenido),
+                ),
+              );
+            },
+          ),
+        ),
+        if (controlador.mensajeEstadoIa case final mensaje?) ...[
+          const SizedBox(height: 8),
+          Text(
+            mensaje,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, restricciones) {
+            final campo = TextField(
+              controller: _entradaChatIa,
+              enabled: !controlador.cargandoIa,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _enviarPreguntaChat(),
+              decoration: InputDecoration(
+                hintText: TextoBilingue.mostrar(
+                  esIngles,
+                  'Escribe una pregunta sobre la operación…',
+                  'Ask a question about operations…',
+                ),
+                border: const OutlineInputBorder(),
+              ),
+            );
+            final boton = FilledButton.icon(
+              onPressed: controlador.cargandoIa ? null : _enviarPreguntaChat,
+              icon: controlador.cargandoIa
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send_rounded),
+              label: Text(TextoBilingue.mostrar(esIngles, 'Enviar', 'Send')),
+            );
+            if (restricciones.maxWidth < 500) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [campo, const SizedBox(height: 8), boton],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: campo),
+                const SizedBox(width: 8),
+                boton,
+              ],
+            );
+          },
+        ),
+        if (recomendacion != null) ...[
+          const SizedBox(height: 12),
+          _crearBotonAprobacion(context, esIngles, recomendacion),
+        ],
+      ],
+    );
+  }
+
+  Widget _crearConsultasOffline(
+    BuildContext context,
+    bool esIngles,
+    RecomendacionIa? recomendacion,
+  ) {
+    final consulta = controlador.consultaOfflineActual;
+    final respuesta = controlador.respuestaOffline;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              color: Theme.of(context).colorScheme.tertiary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'Motor local · disponible sin conexión',
+                  'Local engine · available offline',
+                ),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        if (controlador.mensajeEstadoIa case final mensaje?) ...[
+          const SizedBox(height: 8),
+          Text(mensaje, style: Theme.of(context).textTheme.bodySmall),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _botonConsultaOffline(
+              esIngles,
+              TipoConsultaOfflineIa.visionFutura,
+              Icons.trending_up_rounded,
+              'Visión Futura',
+              'Future Outlook',
+            ),
+            _botonConsultaOffline(
+              esIngles,
+              TipoConsultaOfflineIa.estadoActual,
+              Icons.fact_check_outlined,
+              'Estado Actual',
+              'Current Status',
+            ),
+            _botonConsultaOffline(
+              esIngles,
+              TipoConsultaOfflineIa.historia,
+              Icons.history_rounded,
+              'Historia',
+              'History',
+            ),
+          ],
+        ),
+        if (respuesta != null && consulta != null) ...[
+          const SizedBox(height: 14),
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (consulta != TipoConsultaOfflineIa.historia ||
+                      recomendacion == null)
+                    Text(
+                      _tituloConsulta(esIngles, consulta),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  if (consulta == TipoConsultaOfflineIa.historia &&
+                      recomendacion != null) ...[
+                    const SizedBox(height: 12),
+                    _DashboardInteligencia(
+                      recomendacion: recomendacion,
+                      esIngles: esIngles,
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    Text(
+                      TextoBilingue.mostrar(
+                        esIngles,
+                        'Veredicto ejecutivo',
+                        'Executive verdict',
+                      ),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(respuesta),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (recomendacion != null) ...[
+          const SizedBox(height: 12),
+          _crearBotonAprobacion(context, esIngles, recomendacion),
+        ],
+      ],
+    );
+  }
+
+  Widget _botonConsultaOffline(
+    bool esIngles,
+    TipoConsultaOfflineIa consulta,
+    IconData icono,
+    String tituloEspanol,
+    String tituloIngles,
+  ) {
+    return FilledButton.tonalIcon(
+      onPressed: () => controlador.consultarAnalisisOffline(consulta),
+      icon: Icon(icono),
+      label: Text(TextoBilingue.mostrar(esIngles, tituloEspanol, tituloIngles)),
+    );
+  }
+
+  String _tituloConsulta(bool esIngles, TipoConsultaOfflineIa consulta) =>
+      switch (consulta) {
+        TipoConsultaOfflineIa.visionFutura => TextoBilingue.mostrar(
+          esIngles,
+          'Visión Futura',
+          'Future Outlook',
+        ),
+        TipoConsultaOfflineIa.estadoActual => TextoBilingue.mostrar(
+          esIngles,
+          'Estado Actual',
+          'Current Status',
+        ),
+        TipoConsultaOfflineIa.historia => TextoBilingue.mostrar(
+          esIngles,
+          'Dashboard Histórico',
+          'Historical Dashboard',
+        ),
+      };
+
+  Widget _crearBotonAprobacion(
+    BuildContext context,
+    bool esIngles,
+    RecomendacionIa recomendacion,
+  ) {
+    return FilledButton.icon(
+      onPressed: recomendacion.aprobadaPorAdmin
+          ? null
+          : controlador.aprobarRecomendacionIa,
+      icon: Icon(
+        recomendacion.aprobadaPorAdmin
+            ? Icons.verified_outlined
+            : Icons.fact_check_outlined,
       ),
-      icono: Icons.rule_rounded,
-      color: Theme.of(context).colorScheme.outline,
-      texto: TextoBilingue.mostrar(
-        esIngles,
-        'Reorden fijo al llegar al mínimo. No anticipa el consumo de pedidos ni integra mermas y variaciones de costo al analizar el margen.',
-        'Fixed reorder at minimum stock. It does not forecast order demand or include waste and cost changes in margin analysis.',
+      label: Text(
+        TextoBilingue.mostrar(
+          esIngles,
+          recomendacion.aprobadaPorAdmin
+              ? 'Recomendación aprobada'
+              : 'Aprobar recomendación (Supervisión humana)',
+          recomendacion.aprobadaPorAdmin
+              ? 'Recommendation approved'
+              : 'Approve recommendation (Human oversight)',
+        ),
+        textAlign: TextAlign.center,
       ),
     );
   }
 
-  Widget _tarjetaRecomendacion(
-    BuildContext context,
-    RecomendacionIa recomendacion,
-  ) {
-    return _TarjetaComparativa(
-      titulo: TextoBilingue.mostrar(
-        controlador.esIngles,
-        'Recomendación IA',
-        'AI recommendation',
-      ),
-      icono: Icons.auto_awesome_rounded,
-      color: Theme.of(context).colorScheme.primary,
-      texto:
-          '${TextoBilingue.mostrar(controlador.esIngles, 'Compras', 'Purchases')}: '
-          '${recomendacion.planComprasSugerido}\n\n'
-          '${TextoBilingue.mostrar(controlador.esIngles, 'Comparación', 'Comparison')}: '
-          '${recomendacion.comparacionReglaTradicional}',
-    );
+  Future<void> _enviarPreguntaChat() async {
+    final pregunta = _entradaChatIa.text.trim();
+    if (pregunta.isEmpty) {
+      return;
+    }
+    _entradaChatIa.clear();
+    await controlador.enviarPreguntaChatIa(pregunta);
   }
 
   double _costoBaseAnterior(Insumo insumo) {
@@ -619,9 +992,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
         ),
         content: SizedBox(
           width: dimensiones.width < 720 ? dimensiones.width * 0.78 : 620,
-          height: dimensiones.height < 720
-              ? dimensiones.height * 0.52
-              : 430,
+          height: dimensiones.height < 720 ? dimensiones.height * 0.52 : 430,
           child: Column(
             children: [
               Expanded(
@@ -656,8 +1027,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                             children: [
                               ...pedido.items.map((item) {
                                 final producto = controlador.menu.firstWhere(
-                                  (producto) =>
-                                      producto.id == item.idProducto,
+                                  (producto) => producto.id == item.idProducto,
                                 );
                                 final costoLinea =
                                     controlador.calcularCostoPlato(producto) *
@@ -704,11 +1074,10 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
                                       'Bs ${ganancia.toStringAsFixed(2)}',
                                       style: TextStyle(
                                         color: ganancia < 0
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.error
-                                            : PaletaSilpancheria
-                                                  .verdeEsmeralda,
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .error
+                                            : PaletaSilpancheria.verdeEsmeralda,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -774,10 +1143,8 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
   }) async {
     final datos = await showDialog<_DatosInsumo>(
       context: context,
-      builder: (context) => _DialogoInsumo(
-        insumo: insumo,
-        esIngles: controlador.esIngles,
-      ),
+      builder: (context) =>
+          _DialogoInsumo(insumo: insumo, esIngles: controlador.esIngles),
     );
     if (datos == null || !context.mounted) {
       return;
@@ -835,11 +1202,7 @@ class _EstadoPantallaAdministrador extends State<PantallaAdministrador> {
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(
-              TextoBilingue.mostrar(
-                controlador.esIngles,
-                'Cancelar',
-                'Cancel',
-              ),
+              TextoBilingue.mostrar(controlador.esIngles, 'Cancelar', 'Cancel'),
             ),
           ),
           FilledButton.tonal(
@@ -937,33 +1300,33 @@ class _TarjetaKpi extends StatelessWidget {
       child: InkWell(
         onTap: alPresionar,
         child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icono, color: color),
-                const SizedBox(width: 8),
-                Expanded(child: Text(titulo)),
-                if (indicarAccion)
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              valor,
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: color),
-            ),
-            Text(detalle, style: Theme.of(context).textTheme.bodySmall),
-          ],
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icono, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(titulo)),
+                  if (indicarAccion)
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                valor,
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(color: color),
+              ),
+              Text(detalle, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -1067,8 +1430,7 @@ class _DashboardInteligencia extends StatelessWidget {
     final ranking = recomendacion.rankingProductos;
     final ventaMaxima = ranking.fold<double>(
       0,
-      (maximo, producto) =>
-          ((producto['ventasBs'] as num).toDouble() > maximo)
+      (maximo, producto) => ((producto['ventasBs'] as num).toDouble() > maximo)
           ? (producto['ventasBs'] as num).toDouble()
           : maximo,
     );
@@ -1079,8 +1441,8 @@ class _DashboardInteligencia extends StatelessWidget {
         Text(
           TextoBilingue.mostrar(
             esIngles,
-            'Inteligencia operativa y financiera',
-            'Operational and financial intelligence',
+            'Dashboard Histórico',
+            'Historical Dashboard',
           ),
           style: Theme.of(context).textTheme.titleLarge,
         ),
@@ -1144,9 +1506,9 @@ class _DashboardInteligencia extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final anchoTarjeta = constraints.maxWidth >= 850
-                ? (constraints.maxWidth - 48) / 5
-                : constraints.maxWidth >= 560
                 ? (constraints.maxWidth - 24) / 3
+                : constraints.maxWidth >= 560
+                ? (constraints.maxWidth - 12) / 2
                 : constraints.maxWidth;
             return Wrap(
               spacing: 12,
@@ -1156,7 +1518,11 @@ class _DashboardInteligencia extends StatelessWidget {
                   width: anchoTarjeta,
                   child: _tarjetaIndicador(
                     context,
-                    TextoBilingue.mostrar(esIngles, 'Día tope', 'Top sales day'),
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Día tope',
+                      'Top sales day',
+                    ),
                     recomendacion.diaTope,
                     Icons.calendar_month_rounded,
                     Theme.of(context).colorScheme.primary,
@@ -1218,6 +1584,20 @@ class _DashboardInteligencia extends StatelessWidget {
                     Colors.deepOrange.shade700,
                   ),
                 ),
+                SizedBox(
+                  width: anchoTarjeta,
+                  child: _tarjetaIndicador(
+                    context,
+                    TextoBilingue.mostrar(
+                      esIngles,
+                      'Insumo con mayor merma',
+                      'Ingredient with most waste',
+                    ),
+                    recomendacion.insumoMayorMerma,
+                    Icons.delete_sweep_outlined,
+                    Colors.red.shade700,
+                  ),
+                ),
               ],
             );
           },
@@ -1272,9 +1652,9 @@ class _DashboardInteligencia extends StatelessWidget {
                     minHeight: 8,
                     borderRadius: BorderRadius.circular(8),
                     color: Theme.of(context).colorScheme.primary,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                   ),
                 ],
               ),
@@ -1316,10 +1696,8 @@ class _DashboardInteligencia extends StatelessWidget {
               valor,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -1335,7 +1713,6 @@ class _FilaInsumo extends StatelessWidget {
     required this.costoAnterior,
     required this.alEditar,
     required this.alEliminar,
-    this.alAplicarAlza,
   });
 
   final Insumo insumo;
@@ -1343,7 +1720,6 @@ class _FilaInsumo extends StatelessWidget {
   final double costoAnterior;
   final VoidCallback alEditar;
   final VoidCallback alEliminar;
-  final VoidCallback? alAplicarAlza;
 
   @override
   Widget build(BuildContext context) {
@@ -1357,16 +1733,16 @@ class _FilaInsumo extends StatelessWidget {
         : Colors.green.shade700;
     final factorProgreso = insumo.stockInicial <= 0
         ? 0.0
-        : (insumo.stockActual / insumo.stockInicial)
-              .clamp(0.0, 1.0)
-              .toDouble();
+        : (insumo.stockActual / insumo.stockInicial).clamp(0.0, 1.0).toDouble();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         color: color.withValues(alpha: alerta ? 0.06 : 0.035),
         border: Border.all(
-          color: color.withValues(alpha: alertaPreventiva || alerta ? 0.35 : 0.2),
+          color: color.withValues(
+            alpha: alertaPreventiva || alerta ? 0.35 : 0.2,
+          ),
         ),
       ),
       child: LayoutBuilder(
@@ -1385,34 +1761,34 @@ class _FilaInsumo extends StatelessWidget {
                     ),
                   ),
                   Chip(
-                      avatar: Icon(
-                        alerta
-                            ? Icons.warning_rounded
-                            : alertaPreventiva
-                            ? Icons.trending_down_rounded
-                            : Icons.check_circle_outline_rounded,
-                        size: 17,
-                        color: color,
-                      ),
-                      label: Text(
-                        TextoBilingue.mostrar(
-                          esIngles,
-                          alerta
-                              ? 'Alerta crítica'
-                              : alertaPreventiva
-                              ? 'Alerta preventiva'
-                              : 'Saludable',
-                          alerta
-                              ? 'Critical alert'
-                              : alertaPreventiva
-                              ? 'Preventive alert'
-                              : 'Healthy',
-                        ),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      backgroundColor: color.withValues(alpha: 0.12),
-                      side: BorderSide.none,
+                    avatar: Icon(
+                      alerta
+                          ? Icons.warning_rounded
+                          : alertaPreventiva
+                          ? Icons.trending_down_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 17,
+                      color: color,
                     ),
+                    label: Text(
+                      TextoBilingue.mostrar(
+                        esIngles,
+                        alerta
+                            ? 'Alerta crítica'
+                            : alertaPreventiva
+                            ? 'Alerta preventiva'
+                            : 'Saludable',
+                        alerta
+                            ? 'Critical alert'
+                            : alertaPreventiva
+                            ? 'Preventive alert'
+                            : 'Healthy',
+                      ),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    side: BorderSide.none,
+                  ),
                 ],
               ),
               Text(
@@ -1459,19 +1835,6 @@ class _FilaInsumo extends StatelessWidget {
           final acciones = Wrap(
             spacing: 4,
             children: [
-              if (alAplicarAlza != null)
-                OutlinedButton(
-                  onPressed: (insumo.costoUnitario - 0.0560).abs() < 0.0000001
-                      ? null
-                      : alAplicarAlza,
-                  child: Text(
-                    TextoBilingue.mostrar(
-                      esIngles,
-                      'Alza a 56/kg',
-                      'Raise to 56/kg',
-                    ),
-                  ),
-                ),
               IconButton(
                 tooltip: TextoBilingue.mostrar(
                   esIngles,
@@ -1650,9 +2013,7 @@ class _DesgloseReceta extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Column(
               children: [
-                for (var indice = 0;
-                    indice < ingredientes.length;
-                    indice++)
+                for (var indice = 0; indice < ingredientes.length; indice++)
                   _FilaIngredienteReceta(
                     insumo: ingredientes[indice].insumo,
                     cantidad: ingredientes[indice].cantidad,
@@ -1742,9 +2103,8 @@ class _FilaIngredienteReceta extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             'Bs ${subtotal.toStringAsFixed(2)}',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: esMasCostoso ? FontWeight.w800 : null,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: esMasCostoso ? FontWeight.w800 : null),
           ),
         ],
       ),
@@ -1757,53 +2117,6 @@ String _formatearCantidadReceta(double cantidad) {
     return cantidad.toStringAsFixed(0);
   }
   return cantidad.toString();
-}
-
-class _TarjetaComparativa extends StatelessWidget {
-  const _TarjetaComparativa({
-    required this.titulo,
-    required this.icono,
-    required this.color,
-    required this.texto,
-  });
-
-  final String titulo;
-  final IconData icono;
-  final Color color;
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
-        color: color.withValues(alpha: 0.055),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icono, color: color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  titulo,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: color, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(texto),
-        ],
-      ),
-    );
-  }
 }
 
 class _DatosInsumo {
@@ -1973,11 +2286,8 @@ class _EstadoDialogoInsumo extends State<_DialogoInsumo> {
                     helperText: _ayudaCosto(esIngles, _unidad),
                     helperMaxLines: 2,
                   ),
-                  validator: (valor) => _validarNumero(
-                    esIngles,
-                    valor,
-                    permitirCero: true,
-                  ),
+                  validator: (valor) =>
+                      _validarNumero(esIngles, valor, permitirCero: true),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1988,11 +2298,8 @@ class _EstadoDialogoInsumo extends State<_DialogoInsumo> {
                   decoration: InputDecoration(
                     labelText: '$etiquetaStock ($_unidad)',
                   ),
-                  validator: (valor) => _validarNumero(
-                    esIngles,
-                    valor,
-                    permitirCero: true,
-                  ),
+                  validator: (valor) =>
+                      _validarNumero(esIngles, valor, permitirCero: true),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -2007,11 +2314,8 @@ class _EstadoDialogoInsumo extends State<_DialogoInsumo> {
                       'Minimum stock ($_unidad)',
                     ),
                   ),
-                  validator: (valor) => _validarNumero(
-                    esIngles,
-                    valor,
-                    permitirCero: true,
-                  ),
+                  validator: (valor) =>
+                      _validarNumero(esIngles, valor, permitirCero: true),
                 ),
               ],
             ),
@@ -2096,6 +2400,214 @@ class _EstadoDialogoInsumo extends State<_DialogoInsumo> {
 String _textoNumero(double? valor) => valor?.toString() ?? '';
 double _leerNumero(String texto) =>
     double.parse(texto.trim().replaceAll(',', '.'));
+
+String _formatearCantidadMerma(double cantidad) {
+  if (cantidad == cantidad.roundToDouble()) {
+    return cantidad.toStringAsFixed(0);
+  }
+  return cantidad
+      .toStringAsFixed(2)
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
+}
+
+class _DatosMerma {
+  const _DatosMerma({
+    required this.idInsumo,
+    required this.cantidadPerdida,
+    required this.motivo,
+  });
+
+  final String idInsumo;
+  final double cantidadPerdida;
+  final String motivo;
+}
+
+class _DialogoMerma extends StatefulWidget {
+  const _DialogoMerma({required this.insumos, required this.esIngles});
+
+  final List<Insumo> insumos;
+  final bool esIngles;
+
+  @override
+  State<_DialogoMerma> createState() => _EstadoDialogoMerma();
+}
+
+class _EstadoDialogoMerma extends State<_DialogoMerma> {
+  final GlobalKey<FormState> _formulario = GlobalKey<FormState>();
+  final TextEditingController _cantidad = TextEditingController();
+  final TextEditingController _motivo = TextEditingController();
+  Insumo? _insumoSeleccionado;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.insumos.isNotEmpty) {
+      _insumoSeleccionado = widget.insumos.first;
+    }
+  }
+
+  @override
+  void dispose() {
+    _cantidad.dispose();
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esIngles = widget.esIngles;
+    final tamano = MediaQuery.sizeOf(context);
+    return AlertDialog(
+      title: Text(
+        TextoBilingue.mostrar(esIngles, 'Registrar merma', 'Record waste'),
+      ),
+      content: SizedBox(
+        width: tamano.width < 680 ? tamano.width * 0.78 : 480,
+        child: widget.insumos.isEmpty
+            ? Text(
+                TextoBilingue.mostrar(
+                  esIngles,
+                  'No hay insumos disponibles para registrar una merma.',
+                  'There are no ingredients available to record waste.',
+                ),
+              )
+            : Form(
+                key: _formulario,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<Insumo>(
+                        initialValue: _insumoSeleccionado,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: TextoBilingue.mostrar(
+                            esIngles,
+                            'Insumo',
+                            'Ingredient',
+                          ),
+                        ),
+                        items: widget.insumos
+                            .map(
+                              (insumo) => DropdownMenuItem(
+                                value: insumo,
+                                child: Text(
+                                  '${insumo.nombre} · stock '
+                                  '${_formatearCantidadMerma(insumo.stockActual)} '
+                                  '${insumo.unidad}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (insumo) {
+                          if (insumo != null) {
+                            setState(() => _insumoSeleccionado = insumo);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _cantidad,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: TextoBilingue.mostrar(
+                            esIngles,
+                            'Cantidad perdida',
+                            'Quantity lost',
+                          ),
+                          suffixText: _insumoSeleccionado?.unidad,
+                          helperText: _insumoSeleccionado == null
+                              ? null
+                              : 'Stock actual: '
+                                    '${_formatearCantidadMerma(_insumoSeleccionado!.stockActual)} '
+                                    '${_insumoSeleccionado!.unidad}',
+                        ),
+                        validator: (valor) {
+                          final cantidad = double.tryParse(
+                            (valor ?? '').replaceAll(',', '.'),
+                          );
+                          final insumo = _insumoSeleccionado;
+                          if (cantidad == null ||
+                              !cantidad.isFinite ||
+                              cantidad <= 0) {
+                            return TextoBilingue.mostrar(
+                              esIngles,
+                              'Ingresa una cantidad mayor que cero.',
+                              'Enter a quantity greater than zero.',
+                            );
+                          }
+                          if (insumo != null && cantidad > insumo.stockActual) {
+                            return TextoBilingue.mostrar(
+                              esIngles,
+                              'No puede superar el stock actual.',
+                              'It cannot exceed current stock.',
+                            );
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _motivo,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          labelText: TextoBilingue.mostrar(
+                            esIngles,
+                            'Motivo',
+                            'Reason',
+                          ),
+                          hintText: TextoBilingue.mostrar(
+                            esIngles,
+                            'Producto dañado, error de cocción, vencimiento…',
+                            'Damaged product, cooking error, expiration…',
+                          ),
+                        ),
+                        validator: (valor) => (valor ?? '').trim().isEmpty
+                            ? TextoBilingue.mostrar(
+                                esIngles,
+                                'Describe el motivo de la merma.',
+                                'Enter the reason for the waste.',
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(TextoBilingue.mostrar(esIngles, 'Cancelar', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: widget.insumos.isEmpty
+              ? null
+              : () {
+                  if (!_formulario.currentState!.validate()) {
+                    return;
+                  }
+                  Navigator.pop(
+                    context,
+                    _DatosMerma(
+                      idInsumo: _insumoSeleccionado!.id,
+                      cantidadPerdida: _leerNumero(_cantidad.text),
+                      motivo: _motivo.text.trim(),
+                    ),
+                  );
+                },
+          child: Text(
+            TextoBilingue.mostrar(esIngles, 'Registrar Merma', 'Record Waste'),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _IngredienteBorradorReceta {
   _IngredienteBorradorReceta({
@@ -2223,9 +2735,7 @@ class _EstadoDialogoEditorReceta extends State<_DialogoEditorReceta> {
       ),
       content: SizedBox(
         width: dimensiones.width < 700 ? dimensiones.width * 0.78 : 620,
-        height: dimensiones.height < 640
-            ? dimensiones.height * 0.48
-            : 460,
+        height: dimensiones.height < 640 ? dimensiones.height * 0.48 : 460,
         child: Column(
           children: [
             Expanded(
@@ -2253,9 +2763,7 @@ class _EstadoDialogoEditorReceta extends State<_DialogoEditorReceta> {
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
                             _errorReceta!,
-                            style: TextStyle(
-                              color: formato.colorScheme.error,
-                            ),
+                            style: TextStyle(color: formato.colorScheme.error),
                           ),
                         ),
                       const SizedBox(height: 14),
@@ -2635,9 +3143,7 @@ class _EstadoDialogoEditorReceta extends State<_DialogoEditorReceta> {
     _IngredienteBorradorReceta ingrediente,
     String nuevaUnidad,
   ) {
-    final cantidad = _intentarLeerNumero(
-      ingrediente.controladorCantidad.text,
-    );
+    final cantidad = _intentarLeerNumero(ingrediente.controladorCantidad.text);
     if (cantidad != null && cantidad.isFinite) {
       final cantidadBase =
           cantidad *

@@ -15,6 +15,7 @@ class RecomendacionIa {
     required this.productoMenosVendido,
     required this.productoMayorMargen,
     required this.ingredienteMasCaro,
+    required this.insumoMayorMerma,
     required this.rankingProductos,
   });
 
@@ -33,5 +34,6 @@ class RecomendacionIa {
   final String productoMenosVendido;
   final String productoMayorMargen;
   final String ingredienteMasCaro;
+  final String insumoMayorMerma;
   final List<Map<String, dynamic>> rankingProductos;
 }

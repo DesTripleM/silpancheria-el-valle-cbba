@@ -123,14 +123,23 @@ async function manejarSolicitud(solicitud, respuesta, clienteGemini) {
       responderJson(respuesta, 400, { error: 'Falta el campo input.' });
       return;
     }
+    const modo = datos.modo ?? 'analisis';
+    if (modo !== 'analisis' && modo !== 'chat') {
+      responderJson(respuesta, 400, { error: 'Modo de consulta no válido.' });
+      return;
+    }
 
     const parametros = {
       input: datos.input,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: esquemaRespuesta,
-      },
+      ...(modo === 'chat'
+        ? {}
+        : {
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: esquemaRespuesta,
+            },
+          }),
       store: false,
     };
     let interaccion;

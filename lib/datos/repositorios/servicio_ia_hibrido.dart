@@ -6,11 +6,13 @@ import 'package:http/http.dart' as http;
 
 import '../../dominio/contratos/contrato_ia.dart';
 import '../../dominio/entidades/insumo.dart';
+import '../../dominio/entidades/mensaje_chat_ia.dart';
 import '../../dominio/entidades/merma.dart';
 import '../../dominio/entidades/pedido.dart';
 import '../../dominio/entidades/precio_historico.dart';
 import '../../dominio/entidades/producto_menu.dart';
 import '../../dominio/entidades/recomendacion_ia.dart';
+import '../../dominio/entidades/tipo_consulta_offline_ia.dart';
 import '../../nucleo/constantes/constantes_api.dart';
 
 class ServicioIaHibrido implements ServicioInteligenciaArtificial {
@@ -165,6 +167,426 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     }
   }
 
+  @override
+  Future<String> responderEnChat({
+    required String pregunta,
+    required List<MensajeChatIa> historial,
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) async {
+    final contexto = {
+      'instrucciones':
+          'Eres el asistente operativo de Silpanchería El Valle. Responde en '
+          'español con recomendaciones concretas, breves y justificadas solo '
+          'con el contexto actual. Analiza explícitamente el impacto de las '
+          'mermas, menciona los insumos que generan más desperdicio, su valor '
+          'acumulado y medidas para reducirlo. No inventes precios ni '
+          'existencias. No ejecutes compras ni cambios; solicita aprobación '
+          'humana.',
+      'contextoActual': _crearContexto(
+        insumos: insumos,
+        menu: menu,
+        pedidos: pedidos,
+        mermas: mermas,
+        historialPrecios: historialPrecios,
+      ),
+      'historial': historial
+          .map(
+            (mensaje) => {
+              'rol': mensaje.remitente == RemitenteMensajeIa.administrador
+                  ? 'administrador'
+                  : 'asistente',
+              'contenido': mensaje.contenido,
+            },
+          )
+          .toList(),
+      'preguntaActual': pregunta.trim(),
+    };
+
+    try {
+      final respuesta = await _cliente
+          .post(
+            Uri.parse(ConstantesApi.urlInteraccionesGemini),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'modo': 'chat', 'input': jsonEncode(contexto)}),
+          )
+          .timeout(_tiempoEspera);
+      if (respuesta.statusCode < 200 || respuesta.statusCode >= 300) {
+        throw FalloServicioIa(
+          'Gemini no está disponible (HTTP ${respuesta.statusCode}).',
+        );
+      }
+      final datosRespuesta = _decodificarObjeto(respuesta.body);
+      final texto = datosRespuesta == null
+          ? null
+          : _extraerTexto(datosRespuesta)?.trim();
+      if (texto == null || texto.isEmpty) {
+        throw const FalloServicioIa(
+          'Gemini devolvió una respuesta vacía o con formato no válido.',
+        );
+      }
+      return texto;
+    } on FalloServicioIa {
+      rethrow;
+    } on http.ClientException catch (error) {
+      throw FalloServicioIa(
+        'Se perdió la conexión con Gemini: ${error.message}',
+      );
+    } on TimeoutException {
+      throw const FalloServicioIa(
+        'Gemini excedió el tiempo de respuesta. Continúa con el modo offline.',
+      );
+    } on FormatException catch (error) {
+      throw FalloServicioIa(
+        'La respuesta de Gemini no se pudo interpretar: ${error.message}',
+      );
+    }
+  }
+
+  @override
+  String generarConsultaOffline({
+    required TipoConsultaOfflineIa consulta,
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) {
+    final indicadores = _calcularIndicadores(
+      insumos: insumos,
+      menu: menu,
+      pedidos: pedidos,
+      mermas: mermas,
+      historialPrecios: historialPrecios,
+    );
+    return switch (consulta) {
+      TipoConsultaOfflineIa.visionFutura => _crearVisionFutura(
+        insumos: insumos,
+        menu: menu,
+        pedidos: pedidos,
+        mermas: mermas,
+        historialPrecios: historialPrecios,
+        indicadores: indicadores,
+      ),
+      TipoConsultaOfflineIa.estadoActual => _crearEstadoActual(
+        insumos: insumos,
+        menu: menu,
+        pedidos: pedidos,
+        historialPrecios: historialPrecios,
+        indicadores: indicadores,
+      ),
+      TipoConsultaOfflineIa.historia => _crearHistoria(
+        indicadores: indicadores,
+        pedidos: pedidos,
+      ),
+    };
+  }
+
+  @override
+  RecomendacionIa generarRecomendacionOffline({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) => _generarRecomendacionLocal(
+    insumos: insumos,
+    menu: menu,
+    pedidos: pedidos,
+    mermas: mermas,
+    historialPrecios: historialPrecios,
+  );
+
+  String _crearVisionFutura({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+    required _IndicadoresOperativos indicadores,
+  }) {
+    final alzas =
+        <
+          ({String nombre, String proveedor, double variacion, double actual})
+        >[];
+    for (final insumo in insumos) {
+      final precios =
+          historialPrecios
+              .where((precio) => precio.idInsumo == insumo.id)
+              .toList()
+            ..sort((a, b) => a.fecha.compareTo(b.fecha));
+      if (precios.isNotEmpty &&
+          precios.first.precioUnitario > 0 &&
+          insumo.costoUnitario > precios.first.precioUnitario) {
+        final variacion =
+            (insumo.costoUnitario - precios.first.precioUnitario) /
+            precios.first.precioUnitario *
+            100;
+        alzas.add((
+          nombre: insumo.nombre,
+          proveedor: insumo.nombreProveedor,
+          variacion: variacion,
+          actual: insumo.costoUnitario,
+        ));
+      }
+    }
+    alzas.sort((a, b) => b.variacion.compareTo(a.variacion));
+
+    final ingredientesCaros =
+        <
+          ({
+            String producto,
+            String insumo,
+            double cantidad,
+            String unidad,
+            double subtotal,
+            double margen,
+          })
+        >[];
+    for (final producto in menu) {
+      for (final ingrediente in producto.receta) {
+        final insumo = _buscarInsumo(insumos, ingrediente.idInsumo);
+        if (insumo == null) {
+          continue;
+        }
+        ingredientesCaros.add((
+          producto: producto.nombre,
+          insumo: insumo.nombre,
+          cantidad: ingrediente.cantidad,
+          unidad: insumo.unidad,
+          subtotal: ingrediente.cantidad * insumo.costoUnitario,
+          margen: producto.precioVenta <= 0
+              ? 0.0
+              : (producto.precioVenta -
+                        producto.receta.fold<double>(
+                          0,
+                          (total, otroIngrediente) =>
+                              total +
+                              otroIngrediente.cantidad *
+                                  _costoUnitarioPorId(
+                                    otroIngrediente.idInsumo,
+                                    insumos,
+                                    historialPrecios,
+                                  ),
+                        )) /
+                    producto.precioVenta *
+                    100,
+        ));
+      }
+    }
+    ingredientesCaros.sort((a, b) => b.subtotal.compareTo(a.subtotal));
+    final fechasActividad = [
+      ...pedidos.map((pedido) => pedido.fechaHora),
+      ...mermas.map((merma) => merma.fecha),
+    ]..sort();
+    final finPeriodo = fechasActividad.isEmpty
+        ? DateTime.now()
+        : fechasActividad.last;
+    final inicioPeriodo = finPeriodo.subtract(const Duration(days: 7));
+    final consumoPedidos = <String, double>{};
+    for (final pedido in pedidos.where(
+      (pedido) =>
+          !pedido.fechaHora.isBefore(inicioPeriodo) &&
+          !pedido.fechaHora.isAfter(finPeriodo),
+    )) {
+      for (final item in pedido.items) {
+        final producto = _buscarProducto(menu, item.idProducto);
+        if (producto == null) {
+          continue;
+        }
+        for (final ingrediente in producto.receta) {
+          consumoPedidos.update(
+            ingrediente.idInsumo,
+            (total) => total + ingrediente.cantidad * item.cantidad,
+            ifAbsent: () => ingrediente.cantidad * item.cantidad,
+          );
+        }
+      }
+    }
+    final mermasPeriodo = <String, double>{};
+    for (final merma in mermas.where(
+      (merma) =>
+          !merma.fecha.isBefore(inicioPeriodo) &&
+          !merma.fecha.isAfter(finPeriodo),
+    )) {
+      mermasPeriodo.update(
+        merma.idInsumo,
+        (total) => total + merma.cantidadPerdida,
+        ifAbsent: () => merma.cantidadPerdida,
+      );
+    }
+    final proyeccionesStock =
+        insumos
+            .map(
+              (insumo) => (
+                insumo: insumo,
+                proyectado:
+                    insumo.stockActual -
+                    (consumoPedidos[insumo.id] ?? 0) -
+                    (mermasPeriodo[insumo.id] ?? 0),
+              ),
+            )
+            .toList()
+          ..sort((a, b) => a.proyectado.compareTo(b.proyectado));
+    final alertasStock = proyeccionesStock
+        .where(
+          (proyeccion) =>
+              proyeccion.proyectado <= proyeccion.insumo.stockMinimo * 1.4,
+        )
+        .toList();
+
+    return [
+      'VISIÓN FUTURA · Proyección de riesgos y margen',
+      if (alzas.isEmpty)
+        'No hay alzas históricas frente al precio actual en el historial disponible.'
+      else
+        'Alzas que requieren seguimiento: ${alzas.take(3).map((alza) => '${alza.nombre} · ${alza.proveedor} +${alza.variacion.toStringAsFixed(1)}% (Bs ${alza.actual.toStringAsFixed(4)}/unidad base)').join('; ')}.',
+      'Mermas acumuladas · pérdidas: Bs '
+          '${indicadores.perdidasMermasBs.toStringAsFixed(2)}.',
+      if (indicadores.insumoMayorMerma != 'Sin mermas registradas')
+        'Insumo con mayor pérdida acumulada: '
+            '${indicadores.insumoMayorMerma}.',
+      if (alertasStock.isEmpty)
+        'La proyección de 7 días no detecta insumos en umbral preventivo.'
+      else
+        'Riesgo de reposición a 7 días: ${alertasStock.take(4).map((proyeccion) => '${proyeccion.insumo.nombre} (proyectado ${_formatearCantidad(proyeccion.proyectado)} ${proyeccion.insumo.unidad}; mínimo ${_formatearCantidad(proyeccion.insumo.stockMinimo)})').join('; ')}.',
+      if (ingredientesCaros.isNotEmpty)
+        'Mayor costo por porción: ${ingredientesCaros.first.insumo} en '
+            '${ingredientesCaros.first.producto} (${_formatearCantidad(ingredientesCaros.first.cantidad)} '
+            '${ingredientesCaros.first.unidad}, Bs ${ingredientesCaros.first.subtotal.toStringAsFixed(2)}; '
+            'margen actual ${ingredientesCaros.first.margen.toStringAsFixed(1)}%).',
+      if (alzas.isNotEmpty)
+        'Acción sugerida: renegociar primero con los proveedores de los insumos '
+            'con mayor alza; validar cualquier sustitución o reducción de gramaje '
+            'con una prueba de receta y recalcular su margen antes de aplicarla.'
+      else
+        'Acción sugerida: monitorear semanalmente precios, mermas y stock; '
+            'revisar gramajes de los ingredientes de mayor costo sin cambiar '
+            'la receta hasta aprobar una prueba de calidad.',
+      if (indicadores.insumoMayorMerma != 'Sin mermas registradas')
+        'Prevención de desperdicio: para ${indicadores.insumoMayorMerma}, '
+            'probar compras más frecuentes en lotes menores y reforzar el '
+            'control de recepción, almacenamiento y rotación.',
+    ].join('\n\n');
+  }
+
+  String _crearEstadoActual({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<PrecioHistorico> historialPrecios,
+    required _IndicadoresOperativos indicadores,
+  }) {
+    final costosTotales =
+        indicadores.costoTotalProduccionBs + indicadores.perdidasMermasBs;
+    final porcentajeCostos = indicadores.ventasTotalesBs <= 0
+        ? double.infinity
+        : costosTotales / indicadores.ventasTotalesBs;
+    final productosRentabilidad = menu.map((producto) {
+      final costo = producto.receta.fold<double>(
+        0,
+        (total, ingrediente) =>
+            total +
+            ingrediente.cantidad *
+                _costoUnitarioPorId(
+                  ingrediente.idInsumo,
+                  insumos,
+                  historialPrecios,
+                ),
+      );
+      final margen = producto.precioVenta <= 0
+          ? 0.0
+          : (producto.precioVenta - costo) / producto.precioVenta * 100;
+      return (producto: producto, margen: margen);
+    }).toList()..sort((a, b) => a.margen.compareTo(b.margen));
+    final productosConMenorMargen = productosRentabilidad
+        .take(3)
+        .map(
+          (dato) =>
+              '${dato.producto.nombre} (${dato.margen.toStringAsFixed(1)}% margen)',
+        )
+        .join('; ');
+    final productosConMayorMargen = [...productosRentabilidad]
+      ..sort((a, b) => b.margen.compareTo(a.margen));
+    final alertaFormal =
+        (indicadores.ventasTotalesBs <= 0 && costosTotales > 0) ||
+        porcentajeCostos >= 0.8;
+    final felicitar =
+        indicadores.ventasTotalesBs > 0 &&
+        indicadores.gananciasNetasBs > costosTotales * 2;
+    final productosDestacados =
+        (felicitar ? productosConMayorMargen : productosRentabilidad)
+            .take(3)
+            .map(
+              (dato) =>
+                  '${dato.producto.nombre} (${dato.margen.toStringAsFixed(1)}% margen)',
+            )
+            .join('; ');
+    return [
+      'ESTADO ACTUAL · Corte de operación',
+      'Ventas: Bs ${indicadores.ventasTotalesBs.toStringAsFixed(2)} · '
+          'costo de producción: Bs '
+          '${indicadores.costoTotalProduccionBs.toStringAsFixed(2)} · '
+          'mermas: Bs ${indicadores.perdidasMermasBs.toStringAsFixed(2)} · '
+          'resultado neto: Bs ${indicadores.gananciasNetasBs.toStringAsFixed(2)}.',
+      'Pérdidas por merma: Bs '
+          '${indicadores.perdidasMermasBs.toStringAsFixed(2)}.',
+      if (pedidos.isEmpty && costosTotales > 0)
+        'ALERTA FORMAL DE AUDITORÍA: todavía no hay ventas registradas y las '
+            'mermas acumuladas ascienden a Bs '
+            '${indicadores.perdidasMermasBs.toStringAsFixed(2)}. Auditar el '
+            'desperdicio y registrar ventas antes de evaluar la rentabilidad.'
+      else if (pedidos.isEmpty)
+        'Aún no hay pedidos registrados; no existe una muestra de ventas para '
+            'evaluar la rentabilidad observada.'
+      else if (alertaFormal)
+        'ALERTA FORMAL DE AUDITORÍA: los costos y las mermas absorben '
+            '${(porcentajeCostos * 100).toStringAsFixed(1)}% de las ventas '
+            '(${costosTotales.toStringAsFixed(2)} Bs). Revisar costos de receta, '
+            'porciones y control de desperdicio antes de ampliar compras.'
+      else if (felicitar)
+        'Buen resultado: la ganancia neta supera el doble de los costos y '
+            'pérdidas. ¡Felicitaciones al administrador por el control operativo!'
+      else
+        'Alerta preventiva: el margen disponible es estrecho; revisar precios '
+            'y desperdicio antes de realizar ajustes de compra.',
+      if (felicitar && productosDestacados.isNotEmpty)
+        'Platos y bebidas con mejor margen: $productosDestacados.',
+      if (!felicitar && productosConMenorMargen.isNotEmpty)
+        'Productos que requieren revisión por margen actual: '
+            '$productosConMenorMargen.',
+      'Insumo con mayor costo acumulado por merma: '
+          '${indicadores.insumoMayorMerma}.',
+    ].join('\n\n');
+  }
+
+  String _crearHistoria({
+    required _IndicadoresOperativos indicadores,
+    required List<Pedido> pedidos,
+  }) {
+    final veredicto = pedidos.isEmpty
+        ? 'Veredicto ejecutivo: aún no hay historia de pedidos. El panel '
+              'registra ventas en cero; '
+              'reduce las mermas y registra operaciones para construir una base '
+              'histórica confiable.'
+        : indicadores.gananciasNetasBs > indicadores.perdidasMermasBs
+        ? 'Veredicto ejecutivo: las ganancias netas superan las pérdidas por '
+              'merma. ¡Felicitaciones! Mantén el control de costos y prioriza '
+              'los productos con mayor margen.'
+        : 'Veredicto ejecutivo: las pérdidas por merma igualan o superan las '
+              'ganancias netas. Prioriza auditoría de desperdicio, revisión de '
+              'proveedores y ajuste de recetas/precios con aprobación humana.';
+    return [
+      'Pérdidas por merma: Bs '
+          '${indicadores.perdidasMermasBs.toStringAsFixed(2)}.',
+      'Insumo con mayor merma: ${indicadores.insumoMayorMerma}.',
+      veredicto,
+    ].join('\n\n');
+  }
+
   void _registrarFallo(String mensaje) {
     developer.log(mensaje, name: 'ServicioIaHibrido');
   }
@@ -176,31 +598,23 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     required List<RegistroMerma> mermas,
     required List<PrecioHistorico> historialPrecios,
   }) {
-    final contexto = {
-      'inventarioActual': insumos.map(_insumoComoMapa).toList(),
-      'alertasStockMinimo': insumos
-          .where((insumo) => insumo.estaEnAlerta)
-          .map(_insumoComoMapa)
-          .toList(),
-      'menuYRecetas': menu.map(_productoComoMapa).toList(),
-      'pedidosRecientes': pedidos.map(_pedidoComoMapa).toList(),
-      'mermasHistoricas': mermas.map(_mermaComoMapa).toList(),
-      'variacionesDeCostos': historialPrecios
-          .map(_precioHistoricoComoMapa)
-          .toList(),
-    };
-
     return {
       'model': ConstantesApi.modeloGemini,
       'input': jsonEncode({
         'instrucciones':
-            'Analiza el inventario, las alertas de stock minimo, el consumo '
-            'derivado de pedidos, las variaciones de costos y las mermas. '
-            'Calcula necesidades de compra considerando demanda y perdidas, '
-            'evalua el impacto de costos en el margen y compara explicitamente '
-            'con la Regla Tradicional (reorden fijo sin analisis de margen ni '
-            'mermas). Responde unicamente con los campos del esquema JSON.',
-        'contexto': contexto,
+            'Analiza la operación real de Silpanchería El Valle con inventario, '
+            'precios, recetas, pedidos y mermas actuales. Expón explícitamente '
+            'las pérdidas totales en Bs, los insumos con mayor desperdicio y '
+            'acciones concretas para reducirlo. Prioriza riesgos de '
+            'rentabilidad sin inventar datos. Responde únicamente con los '
+            'campos del esquema JSON.',
+        'contexto': _crearContexto(
+          insumos: insumos,
+          menu: menu,
+          pedidos: pedidos,
+          mermas: mermas,
+          historialPrecios: historialPrecios,
+        ),
       }),
       'response_format': {
         'type': 'text',
@@ -221,6 +635,49 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     'stockMinimo': insumo.stockMinimo,
     'estaEnAlerta': insumo.estaEnAlerta,
   };
+
+  Map<String, Object?> _crearContexto({
+    required List<Insumo> insumos,
+    required List<ProductoMenu> menu,
+    required List<Pedido> pedidos,
+    required List<RegistroMerma> mermas,
+    required List<PrecioHistorico> historialPrecios,
+  }) {
+    final mermasDetalladas = mermas.map((merma) {
+      final costoUnitario = _costoUnitarioPorId(
+        merma.idInsumo,
+        insumos,
+        historialPrecios,
+      );
+      return {
+        ..._mermaComoMapa(merma),
+        'costoUnitarioActualBs': costoUnitario,
+        'valorPerdidoBs': merma.cantidadPerdida * costoUnitario,
+      };
+    }).toList();
+    final perdidasMermasBs = mermas.fold<double>(
+      0,
+      (total, merma) =>
+          total +
+          merma.cantidadPerdida *
+              _costoUnitarioPorId(merma.idInsumo, insumos, historialPrecios),
+    );
+    return {
+      'inventarioActual': insumos.map(_insumoComoMapa).toList(),
+      'alertasStockMinimo': insumos
+          .where((insumo) => insumo.estaEnAlerta)
+          .map(_insumoComoMapa)
+          .toList(),
+      'menuYRecetas': menu.map(_productoComoMapa).toList(),
+      'pedidosRecientes': pedidos.map(_pedidoComoMapa).toList(),
+      'mermasHistoricas': mermas.map(_mermaComoMapa).toList(),
+      'mermasDetalladas': mermasDetalladas,
+      'perdidasTotalesMermasBs': perdidasMermasBs,
+      'variacionesDeCostos': historialPrecios
+          .map(_precioHistoricoComoMapa)
+          .toList(),
+    };
+  }
 
   Map<String, Object?> _productoComoMapa(ProductoMenu producto) => {
     'id': producto.id,
@@ -354,6 +811,7 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
       productoMenosVendido: indicadores.productoMenosVendido,
       productoMayorMargen: indicadores.productoMayorMargen,
       ingredienteMasCaro: indicadores.ingredienteMasCaro,
+      insumoMayorMerma: indicadores.insumoMayorMerma,
       rankingProductos: indicadores.rankingProductos,
     );
   }
@@ -514,18 +972,13 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
   }) {
     final insumosPorId = {for (final insumo in insumos) insumo.id: insumo};
     final productosPorId = {for (final producto in menu) producto.id: producto};
-    final unidadesPorProducto = {
-      for (final producto in menu) producto.id: 0.0,
-    };
-    final ventasPorProducto = {
-      for (final producto in menu) producto.id: 0.0,
-    };
+    final unidadesPorProducto = {for (final producto in menu) producto.id: 0.0};
+    final ventasPorProducto = {for (final producto in menu) producto.id: 0.0};
     final ventasPorDia = <int, double>{};
     final gastosPorInsumo = <String, double>{};
 
     for (final insumo in insumos) {
-      gastosPorInsumo[insumo.id] =
-          insumo.stockActual * insumo.costoUnitario;
+      gastosPorInsumo[insumo.id] = insumo.stockActual * insumo.costoUnitario;
     }
 
     var ventasTotalesBs = 0.0;
@@ -589,6 +1042,10 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     }
 
     var perdidasMermasBs = 0.0;
+    final cantidadMermaPorInsumo = <String, double>{};
+    final perdidaMermaPorInsumo = <String, double>{};
+    final unidadMermaPorInsumo = <String, String>{};
+    final nombreMermaPorInsumo = <String, String>{};
     for (final merma in mermas) {
       final costoUnitario = _costoUnitarioActual(
         merma.idInsumo,
@@ -602,6 +1059,33 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
         (gasto) => gasto + perdida,
         ifAbsent: () => perdida,
       );
+      cantidadMermaPorInsumo.update(
+        merma.idInsumo,
+        (cantidad) => cantidad + merma.cantidadPerdida,
+        ifAbsent: () => merma.cantidadPerdida,
+      );
+      perdidaMermaPorInsumo.update(
+        merma.idInsumo,
+        (valor) => valor + perdida,
+        ifAbsent: () => perdida,
+      );
+      unidadMermaPorInsumo[merma.idInsumo] = merma.unidad;
+      nombreMermaPorInsumo[merma.idInsumo] = merma.nombreInsumo;
+    }
+    var insumoMayorMerma = 'Sin mermas registradas';
+    var mayorPerdidaMerma = -1.0;
+    for (final entrada in perdidaMermaPorInsumo.entries) {
+      if (entrada.value <= mayorPerdidaMerma) {
+        continue;
+      }
+      mayorPerdidaMerma = entrada.value;
+      final insumo = insumosPorId[entrada.key];
+      final nombre = insumo?.nombre ?? nombreMermaPorInsumo[entrada.key]!;
+      final unidad = insumo?.unidad ?? unidadMermaPorInsumo[entrada.key]!;
+      final cantidad = cantidadMermaPorInsumo[entrada.key]!;
+      insumoMayorMerma =
+          '$nombre — ${_formatearCantidad(cantidad)} $unidad · '
+          'Bs ${entrada.value.toStringAsFixed(2)}';
     }
 
     final productos = menu
@@ -613,27 +1097,28 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
           ),
         )
         .toList();
-    final rankingProductos = productos
-        .map(
-          (dato) => <String, dynamic>{
-            'idProducto': dato.producto.id,
-            'nombreProducto': dato.producto.nombre,
-            'cantidadVendida': dato.cantidad,
-            'ventasBs': dato.ventas,
-          },
-        )
-        .toList()
-      ..sort((a, b) {
-        final ventas = (b['ventasBs'] as double).compareTo(
-          a['ventasBs'] as double,
-        );
-        if (ventas != 0) {
-          return ventas;
-        }
-        return (b['cantidadVendida'] as double).compareTo(
-          a['cantidadVendida'] as double,
-        );
-      });
+    final rankingProductos =
+        productos
+            .map(
+              (dato) => <String, dynamic>{
+                'idProducto': dato.producto.id,
+                'nombreProducto': dato.producto.nombre,
+                'cantidadVendida': dato.cantidad,
+                'ventasBs': dato.ventas,
+              },
+            )
+            .toList()
+          ..sort((a, b) {
+            final ventas = (b['ventasBs'] as double).compareTo(
+              a['ventasBs'] as double,
+            );
+            if (ventas != 0) {
+              return ventas;
+            }
+            return (b['cantidadVendida'] as double).compareTo(
+              a['cantidadVendida'] as double,
+            );
+          });
 
     final productosPorCantidad = [...productos]
       ..sort((a, b) {
@@ -700,8 +1185,7 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
       final gasto = gastosPorInsumo[insumo.id] ?? 0;
       final impacto = precioComercial * gasto;
       if (impacto > impactoMayor ||
-          (impacto == impactoMayor &&
-              precioComercial > precioComercialMayor)) {
+          (impacto == impactoMayor && precioComercial > precioComercialMayor)) {
         impactoMayor = impacto;
         precioComercialMayor = precioComercial;
         ingredienteMasCaro =
@@ -713,6 +1197,7 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
 
     return _IndicadoresOperativos(
       ventasTotalesBs: ventasTotalesBs,
+      costoTotalProduccionBs: costoTotalProduccion,
       gananciasNetasBs:
           ventasTotalesBs - costoTotalProduccion - perdidasMermasBs,
       perdidasMermasBs: perdidasMermasBs,
@@ -721,6 +1206,7 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
       productoMenosVendido: menosVendido,
       productoMayorMargen: productoMayorMargen,
       ingredienteMasCaro: ingredienteMasCaro,
+      insumoMayorMerma: insumoMayorMerma,
       rankingProductos: List.unmodifiable(rankingProductos),
     );
   }
@@ -734,23 +1220,33 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     if (insumo != null) {
       return insumo.costoUnitario;
     }
-    final precios = historialPrecios
-        .where((precio) => precio.idInsumo == idInsumo)
-        .toList()
-      ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    final precios =
+        historialPrecios.where((precio) => precio.idInsumo == idInsumo).toList()
+          ..sort((a, b) => b.fecha.compareTo(a.fecha));
     if (precios.isEmpty) {
       throw StateError('No hay costo registrado para el insumo $idInsumo.');
     }
     return precios.first.precioUnitario;
   }
 
+  double _costoUnitarioPorId(
+    String idInsumo,
+    List<Insumo> insumos,
+    List<PrecioHistorico> historialPrecios,
+  ) {
+    final insumo = _buscarInsumo(insumos, idInsumo);
+    if (insumo != null) {
+      return insumo.costoUnitario;
+    }
+    return _costoUnitarioActual(
+      idInsumo,
+      const <String, Insumo>{},
+      historialPrecios,
+    );
+  }
+
   String _resumenProducto(
-    ({
-      ProductoMenu producto,
-      double cantidad,
-      double ventas,
-    })
-    dato,
+    ({ProductoMenu producto, double cantidad, double ventas}) dato,
   ) {
     return '${dato.producto.nombre} '
         '(${_formatearCantidad(dato.cantidad)} unid · '
@@ -981,6 +1477,7 @@ class _ProyeccionInsumo {
 class _IndicadoresOperativos {
   const _IndicadoresOperativos({
     required this.ventasTotalesBs,
+    required this.costoTotalProduccionBs,
     required this.gananciasNetasBs,
     required this.perdidasMermasBs,
     required this.diaTope,
@@ -988,10 +1485,12 @@ class _IndicadoresOperativos {
     required this.productoMenosVendido,
     required this.productoMayorMargen,
     required this.ingredienteMasCaro,
+    required this.insumoMayorMerma,
     required this.rankingProductos,
   });
 
   final double ventasTotalesBs;
+  final double costoTotalProduccionBs;
   final double gananciasNetasBs;
   final double perdidasMermasBs;
   final String diaTope;
@@ -999,5 +1498,6 @@ class _IndicadoresOperativos {
   final String productoMenosVendido;
   final String productoMayorMargen;
   final String ingredienteMasCaro;
+  final String insumoMayorMerma;
   final List<Map<String, dynamic>> rankingProductos;
 }

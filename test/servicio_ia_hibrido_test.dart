@@ -8,9 +8,11 @@ import 'package:hackaton/datos/fuentes_datos/datos_semilla_silpancheria.dart';
 import 'package:hackaton/datos/repositorios/servicio_ia_hibrido.dart';
 import 'package:hackaton/dominio/entidades/ingrediente_receta.dart';
 import 'package:hackaton/dominio/entidades/insumo.dart';
+import 'package:hackaton/dominio/entidades/mensaje_chat_ia.dart';
 import 'package:hackaton/dominio/entidades/merma.dart';
 import 'package:hackaton/dominio/entidades/pedido.dart';
 import 'package:hackaton/dominio/entidades/producto_menu.dart';
+import 'package:hackaton/dominio/entidades/tipo_consulta_offline_ia.dart';
 import 'package:hackaton/nucleo/constantes/constantes_api.dart';
 
 void main() {
@@ -26,6 +28,16 @@ void main() {
           (cuerpo['response_format'] as Map<String, dynamic>)['mime_type'],
           'application/json',
         );
+        final entrada = jsonDecode(cuerpo['input'] as String) as Map;
+        final contexto = entrada['contexto'] as Map;
+        final mermasDetalladas = contexto['mermasDetalladas'] as List;
+        expect(entrada['instrucciones'], contains('desperdicio'));
+        expect(mermasDetalladas, hasLength(6));
+        expect(
+          (mermasDetalladas.first as Map).containsKey('valorPerdidoBs'),
+          isTrue,
+        );
+        expect(contexto['perdidasTotalesMermasBs'], greaterThan(0));
 
         return http.Response(
           jsonEncode({
@@ -66,8 +78,8 @@ void main() {
       expect(recomendacion.origen, 'Gemini IA');
       expect(recomendacion.aprobadaPorAdmin, isFalse);
       expect(recomendacion.rankingProductos, hasLength(5));
-      expect(recomendacion.ventasTotalesBs, greaterThan(0));
-      expect(recomendacion.diaTope, isNotEmpty);
+      expect(recomendacion.ventasTotalesBs, 0);
+      expect(recomendacion.diaTope, 'Sin ventas registradas');
     },
   );
 
@@ -89,12 +101,14 @@ void main() {
 
     expect(recomendacion.origen, 'Motor Local Offline');
     expect(recomendacion.aprobadaPorAdmin, isFalse);
-    expect(recomendacion.planComprasSugerido, contains('190 g'));
+    expect(
+      recomendacion.planComprasSugerido,
+      contains('No se requieren compras'),
+    );
     expect(
       recomendacion.analisisImpacto,
-      contains('Naranja: consumo de 1000 g y merma historica de 400 g'),
+      contains('Naranja: consumo de 0 g y merma historica de 400 g'),
     );
-    expect(recomendacion.analisisImpacto, contains('Bs 2.95'));
     expect(
       recomendacion.comparacionReglaTradicional,
       contains(
@@ -102,6 +116,131 @@ void main() {
         'mermas)',
       ),
     );
+  });
+
+  test('el chat envia contexto y acepta texto libre de Gemini', () async {
+    final cliente = MockClient((solicitud) async {
+      final cuerpo = jsonDecode(solicitud.body) as Map<String, dynamic>;
+      expect(cuerpo['modo'], 'chat');
+      final entrada = jsonDecode(cuerpo['input'] as String) as Map;
+      expect(entrada['preguntaActual'], '¿Qué proveedor debo revisar?');
+      expect((entrada['historial'] as List).single['rol'], 'asistente');
+      expect(
+        (entrada['contextoActual'] as Map).containsKey('inventarioActual'),
+        isTrue,
+      );
+      final contexto = entrada['contextoActual'] as Map;
+      expect(contexto['mermasDetalladas'], hasLength(6));
+      expect(contexto['perdidasTotalesMermasBs'], greaterThan(0));
+      return http.Response(
+        jsonEncode({'output_text': 'Revisa primero el historial de precios.'}),
+        200,
+      );
+    });
+    final servicio = ServicioIaHibrido(cliente: cliente);
+    addTearDown(servicio.cerrar);
+
+    final respuesta = await servicio.responderEnChat(
+      pregunta: '¿Qué proveedor debo revisar?',
+      historial: const [
+        MensajeChatIa(
+          remitente: RemitenteMensajeIa.asistente,
+          contenido: 'Diagnóstico inicial.',
+        ),
+      ],
+      insumos: DatosSemillaSilpancheria.obtenerInsumosIniciales(),
+      menu: DatosSemillaSilpancheria.obtenerMenuOficial(),
+      pedidos: const [],
+      mermas: DatosSemillaSilpancheria.obtenerMermasIniciales(),
+      historialPrecios:
+          DatosSemillaSilpancheria.obtenerHistorialPreciosInicial(),
+    );
+
+    expect(respuesta, 'Revisa primero el historial de precios.');
+  });
+
+  test('el servicio genera las tres consultas offline sin API', () {
+    final servicio = ServicioIaHibrido(
+      cliente: MockClient((_) async => throw StateError('No debe conectarse')),
+    );
+    addTearDown(servicio.cerrar);
+    final insumos = DatosSemillaSilpancheria.obtenerInsumosIniciales();
+    final menu = DatosSemillaSilpancheria.obtenerMenuOficial();
+    final pedidos = DatosSemillaSilpancheria.obtenerPedidosPrevios();
+    final mermas = DatosSemillaSilpancheria.obtenerMermasIniciales();
+    final historialPrecios =
+        DatosSemillaSilpancheria.obtenerHistorialPreciosInicial();
+
+    for (final consulta in TipoConsultaOfflineIa.values) {
+      final respuesta = servicio.generarConsultaOffline(
+        consulta: consulta,
+        insumos: insumos,
+        menu: menu,
+        pedidos: pedidos,
+        mermas: mermas,
+        historialPrecios: historialPrecios,
+      );
+      final titulo = switch (consulta) {
+        TipoConsultaOfflineIa.visionFutura => 'VISIÓN FUTURA',
+        TipoConsultaOfflineIa.estadoActual => 'ESTADO ACTUAL',
+        TipoConsultaOfflineIa.historia => 'Veredicto ejecutivo',
+      };
+      expect(respuesta, isNotEmpty);
+      expect(respuesta, contains(titulo));
+    }
+  });
+
+  test('el estado actual felicita y destaca productos de alto margen', () {
+    final servicio = ServicioIaHibrido(
+      cliente: MockClient((_) async => throw StateError('No debe conectarse')),
+    );
+    addTearDown(servicio.cerrar);
+    final insumos = [
+      const Insumo(
+        id: 'INS-01',
+        nombre: 'Harina',
+        unidad: 'g',
+        idProveedor: 'PROV-01',
+        nombreProveedor: 'Proveedor A',
+        costoUnitario: 0.1,
+        stockActual: 100,
+        stockMinimo: 10,
+      ),
+    ];
+    final menu = [
+      const ProductoMenu(
+        id: 'PROD-01',
+        nombre: 'Menú estrella',
+        nombreIngles: 'Star menu',
+        categoria: 'Platos',
+        areaDestino: 'Cocina',
+        precioVenta: 10,
+        receta: [IngredienteReceta(idInsumo: 'INS-01', cantidad: 1)],
+      ),
+    ];
+
+    final respuesta = servicio.generarConsultaOffline(
+      consulta: TipoConsultaOfflineIa.estadoActual,
+      insumos: insumos,
+      menu: menu,
+      pedidos: [
+        Pedido(
+          id: 'PED-01',
+          fechaHora: DateTime(2026, 11, 28),
+          modalidad: 'Mesa 1',
+          items: const [
+            ItemPedido(idProducto: 'PROD-01', cantidad: 1, precioUnitario: 10),
+          ],
+          estadoCocina: 'Listo',
+          estadoBarra: 'Listo',
+        ),
+      ],
+      mermas: const [],
+      historialPrecios: const [],
+    );
+
+    expect(respuesta, contains('¡Felicitaciones'));
+    expect(respuesta, contains('Menú estrella (99.0% margen)'));
   });
 
   test('el motor local calcula indicadores financieros y ranking', () async {
@@ -162,16 +301,8 @@ void main() {
           fechaHora: DateTime(2025, 1, 3),
           modalidad: 'Mesa 1',
           items: const [
-            ItemPedido(
-              idProducto: 'PROD-01',
-              cantidad: 2,
-              precioUnitario: 10,
-            ),
-            ItemPedido(
-              idProducto: 'PROD-02',
-              cantidad: 1,
-              precioUnitario: 5,
-            ),
+            ItemPedido(idProducto: 'PROD-01', cantidad: 2, precioUnitario: 10),
+            ItemPedido(idProducto: 'PROD-02', cantidad: 1, precioUnitario: 5),
           ],
           estadoCocina: 'Listo',
           estadoBarra: 'Listo',
@@ -221,7 +352,7 @@ void main() {
       hasLength(9),
     );
     expect(DatosSemillaSilpancheria.obtenerMermasIniciales(), hasLength(6));
-    expect(DatosSemillaSilpancheria.obtenerPedidosPrevios(), hasLength(3));
+    expect(DatosSemillaSilpancheria.obtenerPedidosPrevios(), isEmpty);
     expect(
       DatosSemillaSilpancheria.obtenerHistorialPreciosInicial().any(
         (precio) => precio.id == 'PH-04',
