@@ -71,6 +71,14 @@ class ControladorSilpancheria extends ChangeNotifier {
     return ((producto.precioVenta - costo) / producto.precioVenta) * 100;
   }
 
+  String? validarDisponibilidadPedido({
+    required String modalidad,
+    required List<ItemPedido> items,
+  }) {
+    final consumoPorInsumo = _calcularConsumoPedido(modalidad, items);
+    return _mensajeStockInsuficiente(consumoPorInsumo);
+  }
+
   void actualizarPrecioInsumo(
     String idInsumo,
     double nuevoCostoUnitario,
@@ -135,6 +143,53 @@ class ControladorSilpancheria extends ChangeNotifier {
       }
     }
 
+    final consumoPorInsumo = _calcularConsumoPedido(modalidad, items);
+    final errorStock = _mensajeStockInsuficiente(consumoPorInsumo);
+    if (errorStock != null) {
+      throw StateError(errorStock);
+    }
+
+    final fechaHora = DateTime.now();
+    final pedido = Pedido(
+      id: idPersonalizado ?? 'PED-${_siguienteNumeroPedido()}',
+      fechaHora: fechaHora,
+      modalidad: modalidad,
+      items: List.unmodifiable(items),
+      estadoCocina: estadoInicial,
+      estadoBarra: estadoInicial,
+    );
+    _insumos = _insumos
+        .map(
+          (insumo) => _copiarInsumo(
+            insumo,
+            stockActual:
+                insumo.stockActual - (consumoPorInsumo[insumo.id] ?? 0),
+          ),
+        )
+        .toList();
+    _pedidos = [pedido, ..._pedidos];
+    _recomendacionActual = null;
+    notifyListeners();
+    return pedido;
+  }
+
+  int _siguienteNumeroPedido() {
+    var mayorNumero = 0;
+    final patronIdPedido = RegExp(r'^PED-(\d+)$');
+    for (final pedido in _pedidos) {
+      final coincidencia = patronIdPedido.firstMatch(pedido.id);
+      final numero = int.tryParse(coincidencia?.group(1) ?? '');
+      if (numero != null && numero > mayorNumero) {
+        mayorNumero = numero;
+      }
+    }
+    return mayorNumero + 1;
+  }
+
+  Map<String, double> _calcularConsumoPedido(
+    String modalidad,
+    List<ItemPedido> items,
+  ) {
     final consumoPorInsumo = <String, double>{};
     var cantidadEnvases = 0.0;
     for (final item in items) {
@@ -160,29 +215,28 @@ class ControladorSilpancheria extends ChangeNotifier {
         ifAbsent: () => cantidadEnvases,
       );
     }
+    return consumoPorInsumo;
+  }
 
-    final fechaHora = DateTime.now();
-    final pedido = Pedido(
-      id: idPersonalizado ?? 'PED-${fechaHora.microsecondsSinceEpoch}',
-      fechaHora: fechaHora,
-      modalidad: modalidad,
-      items: List.unmodifiable(items),
-      estadoCocina: estadoInicial,
-      estadoBarra: estadoInicial,
-    );
-    _insumos = _insumos
-        .map(
-          (insumo) => _copiarInsumo(
-            insumo,
-            stockActual:
-                insumo.stockActual - (consumoPorInsumo[insumo.id] ?? 0),
-          ),
-        )
-        .toList();
-    _pedidos = [pedido, ..._pedidos];
-    _recomendacionActual = null;
-    notifyListeners();
-    return pedido;
+  String? _mensajeStockInsuficiente(Map<String, double> consumoPorInsumo) {
+    final insuficientes = _insumos.where((insumo) {
+      return (consumoPorInsumo[insumo.id] ?? 0) > insumo.stockActual;
+    }).map((insumo) {
+      final requerido = consumoPorInsumo[insumo.id]!;
+      return 'Stock insuficiente de ${insumo.nombre}: '
+          'disponible ${_formatearCantidad(insumo.stockActual)} '
+          '${insumo.unidad}, requerido ${_formatearCantidad(requerido)} '
+          '${insumo.unidad}';
+    }).toList();
+    return insuficientes.isEmpty ? null : insuficientes.join('\n');
+  }
+
+  String _formatearCantidad(double cantidad) {
+    if (cantidad == cantidad.roundToDouble()) {
+      return cantidad.toStringAsFixed(0);
+    }
+    return cantidad.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
   }
 
   void cambiarEstadoArea(String idPedido, String area, String nuevoEstado) {
@@ -326,6 +380,7 @@ class ControladorSilpancheria extends ChangeNotifier {
       costoUnitario: costoUnitario ?? insumo.costoUnitario,
       stockActual: stockActual ?? insumo.stockActual,
       stockMinimo: insumo.stockMinimo,
+      stockInicial: insumo.stockInicial,
     );
   }
 

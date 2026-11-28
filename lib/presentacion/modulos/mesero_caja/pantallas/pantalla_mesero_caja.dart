@@ -281,9 +281,21 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
   }
 
   void _cambiarCantidad(ProductoMenu producto, int cambio) {
+    final cantidadActual = _cantidades[producto.id] ?? 0;
+    final nuevaCantidad = cantidadActual + cambio;
+    if (cambio > 0) {
+      final cantidadesPropuestas = Map<String, int>.of(_cantidades);
+      cantidadesPropuestas[producto.id] = nuevaCantidad;
+      final mensaje = widget.controlador.validarDisponibilidadPedido(
+        modalidad: _modalidad,
+        items: _crearItemsPedido(cantidadesPropuestas),
+      );
+      if (mensaje != null) {
+        _mostrarErrorStock(mensaje);
+        return;
+      }
+    }
     setState(() {
-      final cantidadActual = _cantidades[producto.id] ?? 0;
-      final nuevaCantidad = cantidadActual + cambio;
       if (nuevaCantidad <= 0) {
         _cantidades.remove(producto.id);
       } else {
@@ -293,17 +305,13 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
   }
 
   void _enviarPedido() {
-    final items = _cantidades.entries.map((entrada) {
-      final producto = widget.controlador.menu.firstWhere(
-        (producto) => producto.id == entrada.key,
-      );
-      return ItemPedido(
-        idProducto: producto.id,
-        cantidad: entrada.value.toDouble(),
-        precioUnitario: producto.precioVenta,
-      );
-    }).toList();
-    widget.controlador.registrarPedido(modalidad: _modalidad, items: items);
+    final items = _crearItemsPedido(_cantidades);
+    try {
+      widget.controlador.registrarPedido(modalidad: _modalidad, items: items);
+    } on StateError catch (error) {
+      _mostrarErrorStock(error.message.toString());
+      return;
+    }
     setState(_cantidades.clear);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -316,6 +324,30 @@ class _EstadoPantallaMeseroCaja extends State<PantallaMeseroCaja> {
         ),
       ),
     );
+  }
+
+  List<ItemPedido> _crearItemsPedido(Map<String, int> cantidades) {
+    return cantidades.entries.map((entrada) {
+      final producto = widget.controlador.menu.firstWhere(
+        (producto) => producto.id == entrada.key,
+      );
+      return ItemPedido(
+        idProducto: producto.id,
+        cantidad: entrada.value.toDouble(),
+        precioUnitario: producto.precioVenta,
+      );
+    }).toList();
+  }
+
+  void _mostrarErrorStock(String mensaje) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(mensaje),
+        ),
+      );
   }
 }
 

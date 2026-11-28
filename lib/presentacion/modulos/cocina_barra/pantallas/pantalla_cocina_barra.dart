@@ -231,30 +231,103 @@ class _TarjetaPedidoArea extends StatelessWidget {
             final producto = controlador.menu.firstWhere(
               (producto) => producto.id == item.idProducto,
             );
+            final unidadProducto = area == 'Cocina'
+                ? (item.cantidad == 1
+                      ? TextoBilingue.mostrar(esIngles, 'PLATO', 'DISH')
+                      : TextoBilingue.mostrar(esIngles, 'PLATOS', 'DISHES'))
+                : (item.cantidad == 1
+                      ? TextoBilingue.mostrar(esIngles, 'BEBIDA', 'DRINK')
+                      : TextoBilingue.mostrar(esIngles, 'BEBIDAS', 'DRINKS'));
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 7),
               child: Row(
                 children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      item.cantidad.toStringAsFixed(0),
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      esIngles ? producto.nombreIngles : producto.nombre,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              esIngles
+                                  ? producto.nombreIngles
+                                  : producto.nombre,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.32),
+                                ),
+                              ),
+                              child: Text(
+                                '${_formatearCantidad(item.cantidad)} '
+                                '$unidadProducto',
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        ...producto.receta.map((ingrediente) {
+                          final insumo = controlador.insumos.firstWhere(
+                            (insumo) => insumo.id == ingrediente.idInsumo,
+                          );
+                          final cantidadTotal =
+                              ingrediente.cantidad * item.cantidad;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 5,
+                                    right: 7,
+                                  ),
+                                  child: Icon(
+                                    Icons.circle,
+                                    size: 6,
+                                    color: color.withValues(alpha: 0.8),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    '${insumo.nombre}: '
+                                    '${_formatearCantidad(ingrediente.cantidad)} '
+                                    '${insumo.unidad} × '
+                                    '${_formatearCantidad(item.cantidad)} = '
+                                    '${_formatearCantidad(cantidadTotal)} '
+                                    '${insumo.unidad}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
                     ),
                   ),
                 ],
@@ -323,6 +396,14 @@ class _TarjetaPedidoArea extends StatelessWidget {
   String _hora(DateTime fecha) =>
       '${fecha.hour.toString().padLeft(2, '0')}:'
       '${fecha.minute.toString().padLeft(2, '0')}';
+
+  String _formatearCantidad(double cantidad) {
+    if (cantidad == cantidad.roundToDouble()) {
+      return cantidad.toStringAsFixed(0);
+    }
+    return cantidad.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
 }
 
 class _PedidoArea {

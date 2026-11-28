@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
@@ -13,12 +14,11 @@ import '../../dominio/entidades/recomendacion_ia.dart';
 import '../../nucleo/constantes/constantes_api.dart';
 
 class ServicioIaHibrido implements ServicioInteligenciaArtificial {
-  ServicioIaHibrido({http.Client? cliente, String? claveApiGemini})
+  ServicioIaHibrido({http.Client? cliente})
     : _clientePropio = cliente == null,
-      _cliente = cliente ?? http.Client(),
-      _claveApiGemini = claveApiGemini ?? ConstantesApi.claveApiGemini;
+      _cliente = cliente ?? http.Client();
 
-  static const Duration _tiempoEspera = Duration(seconds: 8);
+  static const Duration _tiempoEspera = Duration(seconds: 35);
 
   static const Map<String, Object> _esquemaRespuesta = {
     'type': 'object',
@@ -40,7 +40,6 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
 
   final bool _clientePropio;
   final http.Client _cliente;
-  final String _claveApiGemini;
 
   void cerrar() {
     if (_clientePropio) {
@@ -56,25 +55,11 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     required List<RegistroMerma> mermas,
     required List<PrecioHistorico> historialPrecios,
   }) async {
-    if (_claveNoConfigurada) {
-      return _generarRecomendacionLocal(
-        insumos: insumos,
-        menu: menu,
-        pedidos: pedidos,
-        mermas: mermas,
-        historialPrecios: historialPrecios,
-      );
-    }
-
     try {
       final respuesta = await _cliente
           .post(
             Uri.parse(ConstantesApi.urlInteraccionesGemini),
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': _claveApiGemini,
-              'Api-Revision': '2026-05-20',
-            },
+            headers: {'Content-Type': 'application/json'},
             body: jsonEncode(
               _crearSolicitud(
                 insumos: insumos,
@@ -87,10 +72,26 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
           )
           .timeout(_tiempoEspera);
 
+      if (respuesta.statusCode < 200 || respuesta.statusCode >= 300) {
+        _registrarFallo(
+          'El proxy de Gemini respondio HTTP ${respuesta.statusCode}; revisa '
+          'su configuracion y los registros del servidor.',
+        );
+        return _generarRecomendacionLocal(
+          insumos: insumos,
+          menu: menu,
+          pedidos: pedidos,
+          mermas: mermas,
+          historialPrecios: historialPrecios,
+        );
+      }
+
       final datosRespuesta = _decodificarObjeto(respuesta.body);
-      if (respuesta.statusCode < 200 ||
-          respuesta.statusCode >= 300 ||
-          datosRespuesta == null) {
+      if (datosRespuesta == null) {
+        _registrarFallo(
+          'Gemini respondio exitosamente, pero el cuerpo no era un objeto '
+          'JSON.',
+        );
         return _generarRecomendacionLocal(
           insumos: insumos,
           menu: menu,
@@ -108,15 +109,22 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
           ? null
           : _crearRecomendacionGemini(datosRecomendacion);
 
-      return recomendacion ??
-          _generarRecomendacionLocal(
-            insumos: insumos,
-            menu: menu,
-            pedidos: pedidos,
-            mermas: mermas,
-            historialPrecios: historialPrecios,
-          );
-    } on http.ClientException {
+      if (recomendacion == null) {
+        _registrarFallo(
+          'Gemini respondio sin texto JSON utilizable o sin todos los campos '
+          'requeridos.',
+        );
+        return _generarRecomendacionLocal(
+          insumos: insumos,
+          menu: menu,
+          pedidos: pedidos,
+          mermas: mermas,
+          historialPrecios: historialPrecios,
+        );
+      }
+      return recomendacion;
+    } on http.ClientException catch (error) {
+      _registrarFallo('Error de red al llamar a Gemini: ${error.message}');
       return _generarRecomendacionLocal(
         insumos: insumos,
         menu: menu,
@@ -125,6 +133,10 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
         historialPrecios: historialPrecios,
       );
     } on TimeoutException {
+      _registrarFallo(
+        'La solicitud a Gemini supero el tiempo limite de '
+        '${_tiempoEspera.inSeconds} segundos.',
+      );
       return _generarRecomendacionLocal(
         insumos: insumos,
         menu: menu,
@@ -132,7 +144,10 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
         mermas: mermas,
         historialPrecios: historialPrecios,
       );
-    } on FormatException {
+    } on FormatException catch (error) {
+      _registrarFallo(
+        'Respuesta de Gemini con formato invalido: ${error.message}',
+      );
       return _generarRecomendacionLocal(
         insumos: insumos,
         menu: menu,
@@ -143,9 +158,9 @@ class ServicioIaHibrido implements ServicioInteligenciaArtificial {
     }
   }
 
-  bool get _claveNoConfigurada =>
-      _claveApiGemini.trim().isEmpty ||
-      _claveApiGemini == 'PEGA_AQUI_TU_API_KEY_DE_GEMINI';
+  void _registrarFallo(String mensaje) {
+    developer.log(mensaje, name: 'ServicioIaHibrido');
+  }
 
   Map<String, Object?> _crearSolicitud({
     required List<Insumo> insumos,

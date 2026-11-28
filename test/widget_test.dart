@@ -47,9 +47,37 @@ void main() {
     await tester.tap(find.text('Administrador'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Stock: 440 g'), findsOneWidget);
-    expect(find.textContaining('Stock: 500 g'), findsOneWidget);
-    expect(find.textContaining('Stock: 92 unid'), findsOneWidget);
+    expect(
+      find.textContaining('Stock actual: 440 g de 2500 g (Mínimo: 1500 g)'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Stock actual: 500 g de 3500 g (Mínimo: 2000 g)'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Stock actual: 92 unid de 100 unid (Mínimo: 30 unid)',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el administrador no desborda en una ventana estrecha', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AplicacionPrincipal());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Administrador'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Costos y márgenes en tiempo real'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

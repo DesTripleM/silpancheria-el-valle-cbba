@@ -8,7 +8,8 @@ class Insumo {
     required this.costoUnitario,
     required this.stockActual,
     required this.stockMinimo,
-  });
+    double? stockInicial,
+  }) : stockInicial = stockInicial ?? stockActual;
 
   final String id;
   final String nombre;
@@ -18,6 +19,7 @@ class Insumo {
   final double costoUnitario;
   final double stockActual;
   final double stockMinimo;
+  final double stockInicial;
 
   bool get estaEnAlerta => stockActual <= stockMinimo;
 }

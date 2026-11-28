@@ -14,8 +14,7 @@ void main() {
     () async {
       final cliente = MockClient((solicitud) async {
         expect(solicitud.url.toString(), ConstantesApi.urlInteraccionesGemini);
-        expect(solicitud.headers['x-goog-api-key'], 'clave-de-prueba');
-        expect(solicitud.headers['api-revision'], '2026-05-20');
+        expect(solicitud.headers.containsKey('x-goog-api-key'), isFalse);
         final cuerpo = jsonDecode(solicitud.body) as Map<String, dynamic>;
         expect(cuerpo['model'], ConstantesApi.modeloGemini);
         expect(
@@ -46,10 +45,7 @@ void main() {
           200,
         );
       });
-      final servicio = ServicioIaHibrido(
-        cliente: cliente,
-        claveApiGemini: 'clave-de-prueba',
-      );
+      final servicio = ServicioIaHibrido(cliente: cliente);
       addTearDown(servicio.cerrar);
 
       final recomendacion = await servicio.generarRecomendacionOperativa(
@@ -68,9 +64,10 @@ void main() {
   );
 
   test('el analisis local incluye compras y efecto de mermas', () async {
-    final servicio = ServicioIaHibrido(
-      claveApiGemini: ConstantesApi.claveApiGemini,
+    final cliente = MockClient(
+      (_) async => throw http.ClientException('proxy no disponible'),
     );
+    final servicio = ServicioIaHibrido(cliente: cliente);
     addTearDown(servicio.cerrar);
 
     final recomendacion = await servicio.generarRecomendacionOperativa(

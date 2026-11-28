@@ -10,13 +10,14 @@ La solución separa las reglas que deben ser exactas y repetibles —consumo de 
 lib/
 ├── nucleo/          Tema Material 3, constantes y utilidades compartidas
 ├── dominio/         Entidades y contratos Dart puros, sin dependencias de Flutter
-├── datos/           Datos semilla oficiales e integración HTTP de Gemini
+├── datos/           Datos semilla oficiales e integración HTTP con el proxy
 └── presentacion/    Controlador de estado, componentes y módulos operativos
+servidor_gemini.mjs  Proxy local Node.js; conserva la clave fuera del navegador
 ```
 
 - **Núcleo:** paleta gastronómica, tema tipográfico Poppins/Inter y configuración de API.
 - **Dominio:** entidades de insumos, recetas, menú, pedidos, mermas e historial; el contrato de IA expresa la operación sin conocer su transporte.
-- **Datos:** catálogo inicial del caso de estudio y servicio híbrido que llama a Gemini mediante Interactions API, con timeout y alternativa local.
+- **Datos:** catálogo inicial del caso de estudio y servicio híbrido que llama al proxy local. El proxy Node.js usa `@google/genai` para invocar Interactions API y mantiene la clave fuera del navegador.
 - **Presentación:** controlador `ChangeNotifier` y pantallas bilingües para Mesero/Caja, Cocina/Barra y Administración.
 
 El costo de cada plato se calcula sumando `cantidad × costoUnitario` de cada ingrediente. El registro de pedidos descuenta existencias y aplica la regla de envases para llevar. Estas operaciones son deterministas. Gemini recibe contexto estructurado para analizar reposición, mermas y cambios de margen; su resultado se presenta como recomendación pendiente de supervisión humana.
@@ -25,21 +26,36 @@ El costo de cada plato se calcula sumando `cantidad × costoUnitario` de cada in
 
 - Flutter SDK instalado y disponible en `PATH`.
 - Google Chrome para ejecutar la versión Web.
+- Node.js 22 o superior y npm para el proxy local.
 - Acceso a Internet y una clave válida de Gemini solo para probar el modo en línea. Sin ella, la aplicación usa el motor local.
 
 ## Instalar, ejecutar y probar
 
-Desde la raíz del proyecto:
+Instala dependencias una vez desde la raíz:
 
 ```bash
 flutter pub get
-flutter run -d chrome
+npm ci
 flutter test
+npm run test:proxy
 ```
 
-La suite incluye los cálculos de costo inicial y posterior al caso práctico, el consumo de inventario y envases, la recomendación y aprobación humana, el contrato HTTP estructurado y navegación bilingüe en tamaños móvil y escritorio.
+Para probar Gemini en local, abre dos terminales en la raíz del proyecto. En la primera inicia el proxy con la clave disponible solo en el proceso Node:
 
-La clave de `lib/nucleo/constantes/constantes_api.dart` es únicamente un marcador de posición. No guardes ni publiques una clave real en una aplicación cliente: el código compilado para Web o móvil puede inspeccionarse. Para producción, entrega credenciales mediante un servicio de backend protegido.
+```powershell
+$env:GEMINI_API_KEY = "TU_CLAVE"
+npm run gemini:proxy
+```
+
+En la segunda terminal ejecuta Flutter:
+
+```bash
+flutter run -d chrome
+```
+
+El navegador llama al proxy local en `127.0.0.1:8787`, y el proxy hace la solicitud de servidor a servidor a Gemini. Así se evita el bloqueo CORS del navegador y la clave no se compila dentro de Flutter Web. El proxy está limitado a loopback y orígenes locales; para producción debe desplegarse como backend protegido con autenticación y controles de uso.
+
+La suite incluye los cálculos de costo inicial y posterior al caso práctico, el consumo de inventario y envases, la recomendación y aprobación humana, el contrato HTTP estructurado, navegación bilingüe y pruebas de CORS local del proxy.
 
 ## Caso práctico oficial
 
@@ -80,10 +96,10 @@ El botón **Demo Caso Práctico** aplica el alza de carne INS-01 a Bs 0,0560/g y
 
 La consulta a Gemini es explícita, no se ejecuta por cada cambio de pantalla. El contexto del caso base se limita a 13 insumos, 5 productos, pedidos operativos, 6 registros de merma y 9 precios históricos. Como estimación de diseño, una consulta debería mantenerse en el orden de unos pocos miles de tokens de entrada; el consumo real depende del tamaño del historial y de la respuesta generada.
 
-El servicio híbrido usa un timeout de 8 segundos. Con clave válida e Internet intenta Gemini; sin clave, conectividad o respuesta utilizable, ejecuta automáticamente el motor local. Esto reduce dependencia de red, mantiene disponibles las recomendaciones básicas y limita llamadas innecesarias a la API (**criterio de viabilidad / bono potencial de +5 pts**).
+El servicio permite hasta 35 segundos para la respuesta de Gemini. Primero intenta `gemini-4-hydrogen`; si ese modelo devuelve HTTP 429 o 503 por límite temporal de uso, el proxy reintenta con `gemini-3.8-flash`. Si falla la red o ambos modelos no están disponibles, la aplicación activa automáticamente el motor local. Esto reduce dependencia de red y mantiene disponibles las recomendaciones básicas (**criterio de viabilidad / bono potencial de +5 pts**).
 
 ## Declaración transparente de herramientas de IA utilizadas
 
 - **Gemini:** apoyo en el diseño de la arquitectura funcional y en la elaboración de instrucciones para el análisis operativo.
 - **GitHub Copilot en VS Code:** asistencia de desarrollo para implementar controlador, pantallas, pruebas y documentación.
-- **Gemini API (`gemini-4-hydrogen`):** integración en la aplicación para recomendaciones operativas con inventario, precios, pedidos y mermas estructurados. La integración usa el endpoint Interactions; el motor local permanece disponible como alternativa.
+- **Gemini API (`gemini-4-hydrogen`, con alternativa `gemini-3.8-flash` ante saturación):** integración en la aplicación para recomendaciones operativas con inventario, precios, pedidos y mermas estructurados. La integración usa el endpoint Interactions; el motor local permanece disponible como alternativa.

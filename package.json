@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "gemini:proxy": "node servidor_gemini.mjs",
+    "test:proxy": "node --test servidor_gemini.test.mjs"
+  },
   "dependencies": {
     "@google/genai": "^3.6.1"
   }

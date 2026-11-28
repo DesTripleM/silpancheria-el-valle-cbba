@@ -18,6 +18,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0480,
       stockActual: 2500,
       stockMinimo: 1500,
+      stockInicial: 2500,
     ),
     Insumo(
       id: 'INS-02',
@@ -28,6 +29,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0080,
       stockActual: 5000,
       stockMinimo: 2000,
+      stockInicial: 5000,
     ),
     Insumo(
       id: 'INS-03',
@@ -38,6 +40,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0060,
       stockActual: 6000,
       stockMinimo: 2500,
+      stockInicial: 6000,
     ),
     Insumo(
       id: 'INS-04',
@@ -48,6 +51,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.9000,
       stockActual: 60,
       stockMinimo: 24,
+      stockInicial: 60,
     ),
     Insumo(
       id: 'INS-05',
@@ -58,6 +62,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0140,
       stockActual: 2000,
       stockMinimo: 800,
+      stockInicial: 2000,
     ),
     Insumo(
       id: 'INS-06',
@@ -68,6 +73,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 1.2000,
       stockActual: 30,
       stockMinimo: 12,
+      stockInicial: 30,
     ),
     Insumo(
       id: 'INS-07',
@@ -78,6 +84,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0080,
       stockActual: 2500,
       stockMinimo: 1000,
+      stockInicial: 2500,
     ),
     Insumo(
       id: 'INS-08',
@@ -88,6 +95,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0070,
       stockActual: 2000,
       stockMinimo: 800,
+      stockInicial: 2000,
     ),
     Insumo(
       id: 'INS-09',
@@ -98,6 +106,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0150,
       stockActual: 600,
       stockMinimo: 200,
+      stockInicial: 600,
     ),
     Insumo(
       id: 'INS-10',
@@ -108,6 +117,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0160,
       stockActual: 4000,
       stockMinimo: 1500,
+      stockInicial: 4000,
     ),
     Insumo(
       id: 'INS-11',
@@ -118,6 +128,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.0072,
       stockActual: 3500,
       stockMinimo: 2000,
+      stockInicial: 3500,
     ),
     Insumo(
       id: 'INS-12',
@@ -128,6 +139,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 4.5000,
       stockActual: 48,
       stockMinimo: 20,
+      stockInicial: 48,
     ),
     Insumo(
       id: 'INS-13',
@@ -138,6 +150,7 @@ class DatosSemillaSilpancheria {
       costoUnitario: 0.8000,
       stockActual: 100,
       stockMinimo: 30,
+      stockInicial: 100,
     ),
   ];
 

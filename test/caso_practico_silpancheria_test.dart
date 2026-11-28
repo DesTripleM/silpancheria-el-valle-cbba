@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hackaton/dominio/entidades/pedido.dart';
 import 'package:hackaton/dominio/entidades/producto_menu.dart';
 import 'package:hackaton/main.dart';
 import 'package:hackaton/presentacion/modulos/mesero_caja/controladores/controlador_silpancheria.dart';
@@ -17,6 +18,83 @@ void main() {
     expect(_costo(controlador, 'PROD-01').toStringAsFixed(2), '11.40');
     expect(_costo(controlador, 'PROD-02').toStringAsFixed(2), '15.40');
     expect(_costo(controlador, 'PROD-03').toStringAsFixed(2), '9.55');
+  });
+
+  test('rechaza pedidos que superan el stock y no modifica inventario', () {
+    final controlador = ControladorSilpancheria();
+    addTearDown(controlador.dispose);
+    final stockInicial = controlador.insumos
+        .firstWhere((insumo) => insumo.id == 'INS-01')
+        .stockActual;
+    final pedidosIniciales = controlador.pedidos.length;
+    const items = [
+      ItemPedido(idProducto: 'PROD-01', cantidad: 18, precioUnitario: 28),
+    ];
+
+    expect(
+      controlador.validarDisponibilidadPedido(
+        modalidad: 'Mesa 1',
+        items: items,
+      ),
+      contains('disponible 2500 g, requerido 2520 g'),
+    );
+    expect(
+      () => controlador.registrarPedido(modalidad: 'Mesa 1', items: items),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message.toString(),
+          'mensaje',
+          contains('disponible 2500 g, requerido 2520 g'),
+        ),
+      ),
+    );
+
+    expect(
+      controlador.insumos
+          .firstWhere((insumo) => insumo.id == 'INS-01')
+          .stockActual,
+      stockInicial,
+    );
+    expect(controlador.pedidos, hasLength(pedidosIniciales));
+  });
+
+  test('el progreso conserva el stock inicial y refleja el consumo real', () {
+    final controlador = ControladorSilpancheria();
+    addTearDown(controlador.dispose);
+
+    controlador.registrarPedido(
+      modalidad: 'Mesa 1',
+      items: const [
+        ItemPedido(idProducto: 'PROD-01', cantidad: 17, precioUnitario: 28),
+      ],
+    );
+    final arroz = controlador.insumos.firstWhere(
+      (insumo) => insumo.id == 'INS-02',
+    );
+
+    expect(arroz.stockInicial, 5000);
+    expect(arroz.stockActual, 2960);
+    expect(arroz.stockMinimo, 2000);
+  });
+
+  test('los nuevos pedidos usan IDs correlativos cortos', () {
+    final controlador = ControladorSilpancheria();
+    addTearDown(controlador.dispose);
+    const items = [
+      ItemPedido(idProducto: 'PROD-05', cantidad: 1, precioUnitario: 8),
+    ];
+
+    final primerPedido = controlador.registrarPedido(
+      modalidad: 'Mesa 1',
+      items: items,
+    );
+    final segundoPedido = controlador.registrarPedido(
+      modalidad: 'Mesa 1',
+      items: items,
+    );
+
+    expect(primerPedido.id, 'PED-101');
+    expect(segundoPedido.id, 'PED-102');
   });
 
   test('el escenario oficial recalcula stocks, alertas, costos y márgenes', () {
