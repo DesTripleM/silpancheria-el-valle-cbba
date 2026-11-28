@@ -1,30 +1,55 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hackaton/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('la app navega entre perfiles y cambia el idioma', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpWidget(const AplicacionSilpancheria());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Silpanchería El Valle — Cochabamba'), findsOneWidget);
+    expect(find.text('Menú del día'), findsOneWidget);
+
+    await tester.tap(find.text('Administrador'));
+    await tester.pumpAndSettle();
+    expect(find.text('Panel de administración'), findsOneWidget);
+
+    await tester.tap(find.text('ES / EN'));
+    await tester.pumpAndSettle();
+    expect(find.text('Administration dashboard'), findsOneWidget);
+    expect(find.text('EN / ES'), findsOneWidget);
+  });
+
+  testWidgets('la demo de escritorio muestra las alertas de inventario', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AplicacionSilpancheria());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo Caso Práctico'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Administrador'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Stock: 440 g'), findsOneWidget);
+    expect(find.textContaining('Stock: 500 g'), findsOneWidget);
+    expect(find.textContaining('Stock: 92 unid'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
